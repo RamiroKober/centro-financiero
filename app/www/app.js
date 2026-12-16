@@ -168,11 +168,11 @@ const ACC = [['gasto', 'Gasto', IC.gasto], ['ingreso', 'Ingreso', IC.ingreso], [
 const SECC = [['finanzas', 'Finanzas', IC.finanzas], ['analisis', 'Análisis', IC.analisis], ['inicio', 'Inicio', IC.inicio], ['inversiones', 'Inversiones', IC.inversiones], ['oportunidades', 'Oportunidades', IC.oportunidades]];
 const ruta = () => (location.hash || '#inicio').slice(1) || 'inicio';
 /* universo cromático: Finanzas (azul), Inversiones (violeta), Inicio (identidad propia, punto de encuentro) */
-const universoDe = (r) => /^(inversiones|plataforma-|activo-|operaciones|aportes|clase-|analisis-cartera|cartera-|oportunidad)/.test(r) ? 'inv'
+const universoDe = (r) => /^(inversiones|bingx-|plataforma-|activo-|operaciones|aportes|clase-|analisis-cartera|cartera-|oportunidad)/.test(r) ? 'inv'
   : /^(finanzas|entidad-|tarjeta|deudas|prestamos|movimientos|liquido|disponible|analisis-gastos|mes-|medios-|gastos-|cat-|categorias)/.test(r) ? 'fin' : 'home';
 function seccionDe(r) {
   if (/^(entidad-|tarjeta|deudas|prestamos|movimientos|liquido)/.test(r)) return 'finanzas';
-  if (/^(plataforma-|activo-|operaciones|aportes|clase-)/.test(r)) return 'inversiones';
+  if (/^(plataforma-|activo-|operaciones|aportes|clase-|bingx-)/.test(r)) return 'inversiones';
   if (/^(analisis|mes-|medios-|gastos-|cat-|categorias|cartera-)/.test(r)) return 'analisis';
   if (r.startsWith('oportunidad')) return 'oportunidades';
   if (/^(patrimonio|metas|meta-|ajustes|disponible)/.test(r)) return 'inicio';
@@ -183,7 +183,7 @@ function volver(r) {
   if (r.startsWith('activo-')) { const p = pos(r.slice(7)); return p ? 'plataforma-' + p.plat : 'inversiones'; }
   if (r.startsWith('tarjeta-')) return 'tarjetas';
   if (/^(entidad-|tarjetas|deudas|prestamos|movimientos|liquido)/.test(r)) return 'finanzas';
-  if (/^(plataforma-|operaciones|aportes|clase-)/.test(r)) return 'inversiones';
+  if (/^(plataforma-|operaciones|aportes|clase-|bingx-)/.test(r)) return 'inversiones';
   if (r.startsWith('oportunidad-')) return 'oportunidades';
   if (r.startsWith('meta-')) return 'metas';
   if (/^(patrimonio|metas|ajustes|disponible)$/.test(r)) return 'inicio';
@@ -1606,8 +1606,8 @@ const PLATAFORMAS = [
     ver: ['API oficial y gratuita: alcanza con tu cuenta activa.', 'Trae saldos, cartera y cotizaciones (la app no opera).', 'No ofrece acceso de solo lectura: la contraseña se escribe al actualizar y no se guarda.', 'Funciona en la app instalada de Android; IOL bloquea la versión web.'] },
   { id: 'balanz', n: 'Balanz', sg: 'BA', col: '#3B4F78', g: 'top', est: 'manual', fci: true, d: 'Sin vía oficial para vincular',
     ver: ['No encontramos una API oficial para clientes particulares.', 'Tus fondos comunes sí se actualizan solos por su cuotaparte diaria.', 'Acciones, bonos y CEDEARs: cargás las operaciones.'] },
-  { id: 'bingx', n: 'BingX', sg: 'BX', col: '#1F7A6B', g: 'top', est: 'api', d: 'Cripto y USDT',
-    ver: ['API oficial con claves que se crean en tu cuenta.', 'Permite una clave solo de lectura: sin operar ni retirar.', 'Consulta saldos, incluida la cuenta de inversión.', 'La vinculación llega en la próxima etapa; por ahora se carga a mano.'] },
+  { id: 'bingx', n: 'BingX', sg: 'BX', col: '#1F7A6B', g: 'top', est: 'api', impl: true, d: 'Cripto y USDT',
+    ver: ['API oficial con claves que se crean en tu cuenta.', 'Permite una clave solo de lectura: sin operar ni retirar.', 'Consulta saldos, spot, inversión (earn), futuros, operaciones, depósitos y retiros.', 'BingX informa que las claves de solo lectura no vencen aunque no tengan IP asignada.', 'La conexión real se habilita después de probarla; mientras tanto, simulación DEMO.'] },
   { id: 'binance', n: 'Binance', sg: 'BN', col: '#B08A12', g: 'bro', est: 'api', d: 'Exchange cripto',
     ver: ['API oficial; las claves nuevas solo leen por defecto.', 'Sin restricción de IP, la clave no puede tener otro permiso que lectura.', 'La vinculación todavía no está construida en la app.'] },
   { id: 'ppi', n: 'PPI', sg: 'PPI', col: '#2F6E8F', g: 'bro', est: 'habil', fci: true, d: 'Portfolio Personal Inversiones',
@@ -1675,7 +1675,7 @@ function fFicha(id) {
   if (id === 'otra') return fPlataforma('otra');
   const p = platDe(id); if (!p) return;
   const acc = p.impl
-    ? `<button class="btn" type="button" id="fMan">Cargar a mano</button><button class="btn primary" type="button" id="fVinc">Vincular ${p.n}</button>`
+    ? `<button class="btn" type="button" id="fMan">${id === 'bingx' ? 'Cargar USDT a mano' : 'Cargar a mano'}</button><button class="btn primary" type="button" id="fVinc">${id === 'bingx' ? 'Conectar cuenta' : 'Vincular ' + p.n}</button>`
     : `${p.fci ? '<button class="btn" type="button" id="fFci">Agregar un fondo</button>' : ''}<button class="btn primary" type="button" id="fMan">Registrar una compra</button>`;
   const como = p.impl ? 'Se vincula con una guía paso a paso. También podés cargarla a mano.'
     : p.est === 'api' || p.est === 'habil' ? 'Tiene API oficial, pero la vinculación todavía no está construida en la app. Por ahora se carga a mano.'
@@ -1687,9 +1687,9 @@ function fFicha(id) {
     <div class="fi-sec"><h4>Qué verificamos</h4><ul class="vlist">${p.ver.map(t => `<li>${IC.ok}<span>${t}</span></li>`).join('')}</ul></div>
     <div class="cfg-why">${IC.info}<span><b>Cómo se incorpora:</b> ${como}</span></div></div>
     <div class="actions vpie">${acc}</div>`, (s) => {
-    $('#fVinc', s)?.addEventListener('click', () => id === 'iol' ? fVincularIOL() : fVincular(id));
+    $('#fVinc', s)?.addEventListener('click', () => id === 'iol' ? fVincularIOL() : id === 'bingx' ? fConectarBingx() : fVincular(id));
     $('#fFci', s)?.addEventListener('click', () => fFondo(p.n));
-    $('#fMan', s)?.addEventListener('click', () => compraManual(id));
+    $('#fMan', s)?.addEventListener('click', () => id === 'bingx' ? fUsdtEstimado() : compraManual(id));
   });
   $('#sheet').dataset.guia = 'ficha-' + id;
 }
@@ -1837,6 +1837,7 @@ async function actualizarDolar(forzar) {
     const v = {}; x.j.forEach(z => { if (z && z.casa) v[z.casa] = { compra: z.compra, venta: z.venta, f: z.fechaActualizacion }; });
     S.dolar = { v, ts: Date.now(), hora: ahoraTxt(), error: false };
     const r = v[refDolar()]; if (r && r.venta) S.mep = r.venta;
+    mktDesdeDolar();
   } catch (_) { if (S.dolar) S.dolar.error = true; }
   guardar(); render();
 }
@@ -1922,6 +1923,7 @@ async function iolSincronizar() {
   for (const z of S.posiciones.filter(y => y.plat !== p.id && ['CEDEAR', 'Acción', 'Bono', 'ON'].includes(y.clase))) {
     try { const q = await iolGet(`/api/v2/bCBA/Titulos/${encodeURIComponent(z.ticker)}/Cotizacion`); if (q && Number(q.ultimoPrecio) > 0) { z.precio = Number(q.ultimoPrecio) * (z.clase === 'Bono' || z.clase === 'ON' ? 0.01 : 1); z.precioFuente = 'IOL'; z.precioHora = h; } } catch (_) {}
   }
+  await iolCotizarTicker();
   S.iolTs = Date.now(); S.iolHora = h; guardar();
 }
 function fActualizarIOL(primera) {
@@ -1981,24 +1983,211 @@ function vInversionesPropio(v, c) {
   const chip = (p) => p.vinc ? `<i class="nv nv-v">Vinculada</i>` : p.ps.length && p.ps.every(x => x.clase === 'FCI') ? '<i class="nv nv-p">Precios públicos</i>' : p.ps.some(x => x.clase === 'FCI') ? '<i class="nv nv-m">Manual + fondos automáticos</i>' : '<i class="nv nv-m">Carga manual</i>';
   const pf = (v, m) => (m === 'USD' ? 'US$ ' : '$ ') + v.toLocaleString('es-AR', { maximumFractionDigits: v < 1000 ? 4 : 0, minimumFractionDigits: v < 1000 && v % 1 ? 2 : 0 });
   const fila = (x) => { const r = vArs(x) - cArs(x), pc = x.cant ? x.costo / x.cant : 0, nm = x.clase === 'FCI' ? x.nombre : x.ticker, man = !(iolP && x.plat === iolP.id) && x.clase !== 'FCI';
+    if (x.rinde) { const g = x.cant - x.rinde.base; return `<div class="row ipos">${badge('₮', COL_PLAT[x.plat] || '#1F7A6B', 'sm')}<span class="rt"><b>${esc(x.nombre)}<em class="cl">estimado</em></b><small>capital ${usd(x.rinde.base)} USDT · tasa ${x.rinde.apr}% anual · desde ${x.rinde.desde.split('-').reverse().join('/')}</small><small class="src">Hoy ${usd(x.cant, 4)} USDT · rendimiento estimado +${usd(g, 4)} USDT</small></span><span class="rv"><b>${money(vArs(x))}</b><small class="st-ok">+${money(vArs(x) - cArs(x))}</small></span></div>`; }
     return `<div class="row ipos" ${man ? `data-pman="${x.id}" role="button" tabindex="0"` : ''}>${badge(x.clase === 'FCI' ? 'FCI' : x.ticker.slice(0, 4), COL_PLAT[x.plat] || '#8068C7', 'sm')}<span class="rt"><b>${esc(nm)}<em class="cl">${esc(x.clase)}</em></b><small>${nfq.format(x.cant)} ${x.clase === 'FCI' ? 'cuotapartes' : 'u.'} · compra ${pf(pc, x.moneda)} · hoy <span class="pnow ${UI.flash ? 'flash' : ''}">${pf(x.precio || 0, x.moneda)}</span></small><small class="src">Precio: ${x.precioFuente || 'manual'}${x.precioHora ? ' · ' + x.precioHora : ''}</small></span><span class="rv"><b>${money(vArs(x))}</b><small class="${r >= 0 ? 'st-ok' : 'neg'}">${r >= 0 ? '+' : ''}${money(r)} (${pct(cArs(x) ? r / cArs(x) : 0, 1, true)})</small></span></div>`; };
   const barra = iolP ? `<button type="button" class="nstrip ${viejo ? 'w' : 'ok'} iolbar" id="iolAct">${IC.reloj}<span>${S.iolHora ? 'Precios de IOL: ' + S.iolHora + ' · ' + hace(S.iolTs) : 'Precios de IOL sin actualizar'}</span><b class="iolgo">${iolActiva() ? 'Actualizar' : 'Actualizar con IOL'}</b></button>` : AV.strip;
-  v.innerHTML = `<section class="hero inv invh ${AV.chip ? 'conaviso' : ''}"><div class="hero-top"><span class="ht-l">Tenencia total</span><span class="hero-tools">${AV.chip}${ojo()}</span></div><span class="hero-amt">${money(c.invertido)}</span>
+  v.innerHTML = `${tickerReal()}<section class="hero inv invh ${AV.chip ? 'conaviso' : ''}"><div class="hero-top"><span class="ht-l">Tenencia total</span><span class="hero-tools">${AV.chip}${ojo()}</span></div><span class="hero-amt">${money(c.invertido)}</span>
     <div class="ip-res"><span>Resultado de lo invertido <b class="${res >= 0 ? 'up' : 'dn'}">${res >= 0 ? '+' : ''}${money(res)} (${pct(cost ? res / cost : 0, 1, true)})</b></span><small>No cuenta los aportes: solo la diferencia entre lo que pagaste y lo que vale hoy.</small></div></section>
   <div class="invsheet">
   ${barra}
   <p class="fuentes">${IC.info}<span>Acciones, CEDEARs y bonos: IOL, cuando actualizás · fondos: cuotaparte diaria · dólares a pesos: ${(CASAS.find(z => z[0] === refDolar()) || [, 'MEP'])[1]} del día.</span></p>
   ${c.invPlat.map(p => card(`<div class="ip-h">${badge(p.sigla, COL_PLAT[p.id] || '#8068C7')}<span><b>${esc(p.nombre)} ${chip(p)}</b><small>disponible ${money(p.cash)}</small></span><b class="pl-total">${money(p.total)}</b></div>${p.vinc && p.tipoCat === 'iol' ? `<button type="button" class="link desv" data-desv="${p.id}">Desvincular IOL</button>` : ''}<div class="list">${p.ps.map(fila).join('') || '<p class="muted small">Sin activos todavía.</p>'}</div>`, 'pc')).join('')}
-  <button type="button" class="btn addbig" id="ipAdd">${IC.plus} Agregar plataforma</button></div>`;
-  UI.flash = false;
+  <button type="button" class="btn addbig" id="ipAdd">${IC.plus} Agregar plataforma</button>
+  ${S.bxDemoVisto ? `<a class="bxlink" href="#bingx-demo">${badge('BX', '#1F7A6B', 'xs')} Ver la simulación de BingX <span class="tag demo">DEMO</span></a>` : ''}</div>`;
+  UI.flash = false; enlazarTicker();
   $('#iolAct')?.addEventListener('click', () => fActualizarIOL(false)); $('#ipAdd').addEventListener('click', fAgregarPlataforma);
   $$('[data-desv]', v).forEach(b => b.addEventListener('click', () => fDesvincular(b.dataset.desv)));
   $$('[data-pman]', v).forEach(b => b.addEventListener('click', () => fPrecioManual(b.dataset.pman)));
 }
 
 /* ---------- actualización automática al abrir y al volver a la app ---------- */
-function refrescarFuentes() { if (!S) return; actualizarDolar(); actualizarFondos(); }
+function refrescarFuentes() { if (!S) return; acumularRendimientos(); actualizarDolar(); actualizarFondos(); actualizarCripto(); }
+setInterval(() => { if (document.visibilityState === 'visible' && S) { acumularRendimientos(); actualizarCripto(); actualizarDolar(); } }, 5 * 60e3);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refrescarFuentes(); });
+
+/* ================= 0.2: ticker de mercado, BingX (simulación DEMO + base de la conexión real), USDT con rendimiento estimado ================= */
+const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const hm = (ts) => { const d = new Date(ts); if (!isFinite(d)) return ''; return hoyISO() === `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` ? d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }); };
+
+IC.ajustes = IC.ajustes || I('<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>');
+/* ---------- ticker de mercado (información general, no tus posiciones) ---------- */
+const TK = [
+  { k: 'mep', n: 'Dólar MEP', g: 'Dólares', casa: 'bolsa' }, { k: 'ccl', n: 'Dólar CCL', g: 'Dólares', casa: 'contadoconliqui' },
+  { k: 'oficial', n: 'Dólar oficial', g: 'Dólares', casa: 'oficial' }, { k: 'blue', n: 'Dólar blue', g: 'Dólares', casa: 'blue' },
+  { k: 'usdt', n: 'USDT (dólar cripto)', g: 'Dólares', casa: 'cripto' },
+  { k: 'btc', n: 'BTC', g: 'Cripto', cg: 'bitcoin' }, { k: 'eth', n: 'ETH', g: 'Cripto', cg: 'ethereum' },
+  { k: 'SPY', n: 'SPY · CEDEAR', g: 'Mercado argentino (vía IOL)', iol: 'SPY' }, { k: 'QQQ', n: 'QQQ · CEDEAR', g: 'Mercado argentino (vía IOL)', iol: 'QQQ' },
+  { k: 'MELI', n: 'MELI · CEDEAR', g: 'Mercado argentino (vía IOL)', iol: 'MELI' }, { k: 'GGAL', n: 'GGAL', g: 'Mercado argentino (vía IOL)', iol: 'GGAL' },
+  { k: 'YPFD', n: 'YPFD', g: 'Mercado argentino (vía IOL)', iol: 'YPFD' }, { k: 'AL30', n: 'AL30 · bono', g: 'Mercado argentino (vía IOL)', iol: 'AL30' },
+  { k: 'GD30', n: 'GD30 · bono', g: 'Mercado argentino (vía IOL)', iol: 'GD30' }];
+const TK_DEF = ['mep', 'ccl', 'oficial', 'usdt', 'btc', 'SPY', 'GGAL', 'AL30'];
+const tkSel = () => (S.prefs && S.prefs.ticker) || TK_DEF;
+function setMkt(k, v, varPct, ts, src, mon) {
+  if (!(Number(v) > 0)) return; S.mkt = S.mkt || {}; const r = S.mkt[k] || {}, hoy = hoyISO();
+  if (r.dia && r.dia !== hoy && r.v) r.prev = r.v; // último valor del día anterior que vio la app
+  r.dia = hoy; r.v = Number(v); r.ts = ts || Date.now(); r.src = src; r.mon = mon || 'ARS';
+  r.var = varPct != null && isFinite(varPct) ? Number(varPct) : (r.prev ? (r.v / r.prev - 1) * 100 : null); r.varCalc = varPct == null; S.mkt[k] = r;
+}
+function mktDesdeDolar() { const d = S.dolar; if (!d || !d.v) return; TK.filter(t => t.casa).forEach(t => { const z = d.v[t.casa]; if (z && z.venta) setMkt(t.k, z.venta, null, Date.parse(z.f) || d.ts, 'DolarApi', 'ARS'); }); }
+async function actualizarCripto(forzar) {
+  if (!S) return; if (!forzar && S.cgTs && Date.now() - S.cgTs < 5 * 60e3) return;
+  try { const ids = TK.filter(t => t.cg).map(t => t.cg).join(',');
+    const x = await http(`https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=usd&include_24hr_change=true&include_last_updated_at=true`);
+    if (!x.ok || !x.j) throw 0; TK.filter(t => t.cg).forEach(t => { const z = x.j[t.cg]; if (z && z.usd) setMkt(t.k, z.usd, z.usd_24h_change, (z.last_updated_at || 0) * 1000 || Date.now(), 'CoinGecko', 'USD'); });
+    S.cgTs = Date.now(); guardar(); if (/inversiones/.test(location.hash)) pintarTicker();
+  } catch (_) {}
+}
+async function iolCotizarTicker() {
+  for (const t of TK.filter(y => y.iol && tkSel().includes(y.k))) {
+    try { const q = await iolGet(`/api/v2/bCBA/Titulos/${t.iol}/Cotizacion`); if (q && Number(q.ultimoPrecio) > 0) setMkt(t.k, q.ultimoPrecio, q.variacion != null ? Number(q.variacion) : null, Date.parse(q.fechaHora) || Date.now(), 'IOL', 'ARS'); } catch (_) {}
+  }
+}
+const tkItem = (t) => { const r = (S.mkt || {})[t.k];
+  if (!r) return `<span class="tk"><b>${esc(t.n)}</b> <span class="tk-sd">${t.iol ? 'actualizá con IOL' : 'sin dato'}</span></span>`;
+  const up = r.var == null ? '' : r.var >= 0 ? 'pos' : 'neg';
+  return `<span class="tk"><b>${esc(t.n)}</b> ${r.mon === 'USD' ? 'US$ ' + r.v.toLocaleString('es-AR', { maximumFractionDigits: r.v < 10 ? 4 : 0 }) : money(r.v)} ${r.var == null ? '' : `<em class="${up}">${r.var >= 0 ? '▲' : '▼'} ${Math.abs(r.var).toLocaleString('es-AR', { maximumFractionDigits: 2 })}%</em>`} <i class="tk-t">${hm(r.ts)}</i></span>`; };
+const tickerReal = () => { const it = TK.filter(t => tkSel().includes(t.k)); if (!it.length) return '';
+  const h = it.map(tkItem).join('');
+  return `<div class="ticker tkr" role="region" aria-label="Cotizaciones de mercado"><span class="tk-tag mk">Mercado</span><div class="tk-vp" id="tkVp"><span class="tk-run2">${h}<span class="tk-sep"></span>${h.replace(/class="tk"/g, 'class="tk" aria-hidden="true"')}<span class="tk-sep"></span></span></div><button type="button" class="tk-cfg" id="tkCfg" aria-label="Elegir qué cotizaciones se muestran">${IC.ajustes || IC.info}</button></div>`; };
+let TK_RAF = null, TK_PAUSA = 0;
+function animarTicker() {
+  cancelAnimationFrame(TK_RAF); const vp = $('#tkVp'); if (!vp || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const pausa = () => { TK_PAUSA = Date.now() + 4000; };
+  ['pointerdown', 'touchstart', 'wheel'].forEach(e => vp.addEventListener(e, pausa, { passive: true }));
+  let x = vp.scrollLeft;
+  const paso = () => { if (!vp.isConnected) return; const mitad = vp.scrollWidth / 2;
+    if (Date.now() > TK_PAUSA) { x += 0.45; if (x >= mitad) x -= mitad; vp.scrollLeft = x; } else { x = vp.scrollLeft; if (x >= mitad) { x -= mitad; vp.scrollLeft = x; } }
+    TK_RAF = requestAnimationFrame(paso); };
+  TK_RAF = requestAnimationFrame(paso);
+}
+function pintarTicker() { const t = $('.tkr'); if (!t) return; const n = document.createElement('div'); n.innerHTML = tickerReal(); t.replaceWith(n.firstElementChild); enlazarTicker(); }
+function enlazarTicker() { $('#tkCfg')?.addEventListener('click', fConfigTicker); animarTicker(); }
+function fConfigTicker() {
+  const grupos = [...new Set(TK.map(t => t.g))];
+  hoja(cab('Cotizaciones del ticker', 'Información general del mercado') + `<div class="vbody"><p class="muted small">Elegí qué se muestra arriba de Inversiones. Si una fuente no responde, queda el último valor con su hora.</p>
+    ${grupos.map(g => `<div class="fi-sec"><h4>${g}</h4><div class="tkchk">${TK.filter(t => t.g === g).map(t => `<label class="chk"><input type="checkbox" value="${t.k}" ${tkSel().includes(t.k) ? 'checked' : ''}><span>${esc(t.n)}</span></label>`).join('')}</div></div>`).join('')}
+    <div class="cfg-why">${IC.info}<span>Fuentes: dólares de DolarApi · cripto de CoinGecko (variación 24 h) · acciones, CEDEARs y bonos de IOL, cuando actualizás con IOL. En los dólares, la variación se calcula contra el último valor del día anterior que vio la app.</span></div></div>
+    <div class="actions vpie"><button class="btn" type="button" data-cerrar>Cancelar</button><button class="btn primary" type="button" id="tkOk">Guardar</button></div>`, (s) => {
+    $('#tkOk', s).addEventListener('click', () => { S.prefs.ticker = $$('.tkchk input:checked', s).map(i => i.value); guardar(); cerrarHoja(); render(); toast('Ticker actualizado'); });
+  });
+}
+
+/* ---------- BingX: base de la conexión real (solo lectura; desactivada hasta probarla) ---------- */
+const BINGX_REAL = false;
+const BX = { base: 'https://open-api.bingx.com',
+  rutas: { spot: '/openApi/spot/v1/account/balance', todo: '/openApi/account/v1/allAccountBalance', futBalance: '/openApi/swap/v3/user/balance',
+    futPos: '/openApi/swap/v2/user/positions', futMov: '/openApi/swap/v2/user/income', ordenes: '/openApi/spot/v1/trade/historyOrders',
+    depositos: '/openApi/api/v3/capital/deposit/hisrec', retiros: '/openApi/api/v3/capital/withdraw/history', precio: '/openApi/spot/v2/ticker/price' } };
+async function bxFirmar(secreto, texto) { // HMAC-SHA256 en el celular: la clave secreta nunca sale del teléfono
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(secreto), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return [...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(texto)))].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+async function bxGet(clave, secreto, ruta, params = {}) { // solo GET: la app nunca usa rutas de órdenes, transferencias ni retiros
+  const q = new URLSearchParams({ ...params, timestamp: String(Date.now()) }).toString(), firma = await bxFirmar(secreto, q);
+  const x = await http(`${BX.base}${ruta}?${q}&signature=${firma}`, { headers: { 'X-BX-APIKEY': clave } });
+  if (!x.ok || !x.j || x.j.code !== 0) throw new Error((x.j && x.j.msg) || 'BingX respondió ' + x.status); return x.j.data;
+}
+
+/* ---------- BingX: datos DEMO (ficticios) ---------- */
+const BXD = { hora: '16/12 12:00',
+  spot: [{ a: 'USDT', q: 120.5, pc: 1, p: 1 }, { a: 'BTC', q: 0.0021, pc: 92400, p: 98500 }, { a: 'ETH', q: 0.045, pc: 3550, p: 3420 }, { a: 'SOL', q: 1.2, pc: 168, p: 181 }],
+  earn: [{ a: 'USDT', q: 500, apr: 6.2, ayer: 0.085, prod: 'Inversión flexible' }],
+  fut: [{ s: 'BTC-USDT', lado: 'Long', x: 3, q: 0.004, entrada: 96200, marca: 98500, margen: 128.27, liq: 64800 }],
+  ops: [['12/12', 'Compra', 'BTC', 0.0011, 91800], ['05/12', 'Compra', 'ETH', 0.045, 3550], ['28/11', 'Compra', 'BTC', 0.001, 93060], ['20/11', 'Venta', 'SOL', 0.8, 172], ['14/11', 'Compra', 'SOL', 2, 166.5]],
+  mov: [['10/12', 'Depósito', 'USDT', 300, 'TRC20'], ['02/12', 'Depósito', 'USDT', 250, 'TRC20'], ['25/11', 'Retiro', 'USDT', 100, 'TRC20'], ['15/11', 'Depósito', 'USDT', 450, 'BEP20']] };
+const usdtArs = () => { const d = S.dolar && S.dolar.v; const c = d && (d.cripto || d.bolsa); return c && c.venta ? { v: c.venta, n: d.cripto ? 'dólar cripto (USDT)' : 'MEP', h: S.dolar.hora } : { v: S.mep || 0, n: 'tipo de cambio cargado', h: '' }; };
+function bxCalc() {
+  const sp = BXD.spot.map(z => ({ ...z, val: z.q * z.p, cost: z.q * z.pc })), dispo = sp.find(z => z.a === 'USDT').val;
+  const act = sp.filter(z => z.a !== 'USDT'), earn = BXD.earn.reduce((s, z) => s + z.q, 0);
+  const fut = BXD.fut.map(z => ({ ...z, pnl: (z.marca - z.entrada) * z.q * (z.lado === 'Long' ? 1 : -1) })), futV = fut.reduce((s, z) => s + z.margen + z.pnl, 0);
+  const invertido = act.reduce((s, z) => s + z.val, 0) + earn + futV, costo = act.reduce((s, z) => s + z.cost, 0) + earn + fut.reduce((s, z) => s + z.margen, 0);
+  return { sp, act, dispo, earn, fut, futV, invertido, total: dispo + invertido, res: invertido - costo, costo };
+}
+const usd = (v, d = 2) => v.toLocaleString('es-AR', { minimumFractionDigits: d, maximumFractionDigits: d });
+function vBingxDemo(v) {
+  const c = bxCalc(), tc = usdtArs();
+  const fila = (z) => { const r = z.val - z.cost; return `<button type="button" class="row bxa" data-bxa="${z.a}">${badge(z.a.slice(0, 4), '#1F7A6B', 'sm')}<span class="rt"><b>${z.a}</b><small>${z.q.toLocaleString('es-AR', { maximumFractionDigits: 6 })} · compra ${usd(z.pc)} · hoy ${usd(z.p)} USDT</small></span><span class="rv"><b>${usd(z.val)} USDT</b><small class="${r >= 0 ? 'st-ok' : 'neg'}">${r >= 0 ? '+' : ''}${usd(r)} (${pct(z.cost ? r / z.cost : 0, 1, true)})</small></span></button>`; };
+  const dist = [['Disponible (spot)', c.dispo], ['Activos spot', c.act.reduce((s, z) => s + z.val, 0)], ['Inversión (earn)', c.earn], ['Futuros (margen + resultado)', c.futV]];
+  v.innerHTML = `<div class="demobar">${IC.alerta}<span><b>Simulación DEMO</b> · datos ficticios para ver cómo funcionaría BingX. No vienen de ninguna cuenta y no suman a tu patrimonio.</span></div>
+  <section class="hero inv invh bxh"><div class="hero-top"><span class="ht-l">${badge('BX', '#1F7A6B', 'xs')} BingX · total</span><span class="tag demo">DEMO</span></div>
+    <span class="hero-amt">${usd(c.total)} <small>USDT</small></span><span class="bx-ars">≈ ${money(c.total * tc.v)}</span>
+    <small class="bx-tc">Cotización usada: ${tc.n} ${money(tc.v)}${tc.h ? ' · ' + tc.h : ''} · datos DEMO del ${BXD.hora}</small></section>
+  <div class="invsheet">
+  <div class="duo bxduo"><div class="kpi"><small>Disponible</small><b>${usd(c.dispo)} USDT</b><span>≈ ${money(c.dispo * tc.v)}</span></div><div class="kpi"><small>Invertido</small><b>${usd(c.invertido)} USDT</b><span class="${c.res >= 0 ? 'st-ok' : 'neg'}">${c.res >= 0 ? '+' : ''}${usd(c.res)} USDT (${pct(c.costo ? c.res / c.costo : 0, 1, true)})</span></div></div>
+  ${card(`<h2>Distribución</h2>${dist.map(([n, x]) => `<div class="bxbar"><span>${n}</span><b>${pct(x / c.total, 1)}</b><i style="--w:${(x / c.total * 100).toFixed(1)}%"></i></div>`).join('')}`)}
+  ${card(`<div class="ch"><h2>Activos spot</h2><small class="muted">tocá uno para ver el detalle</small></div><div class="list">${c.act.map(fila).join('')}</div>`)}
+  ${card(`<h2>Inversión (earn)</h2><div class="list">${BXD.earn.map(z => `<div class="row">${badge('₮', '#1F7A6B', 'sm')}<span class="rt"><b>${z.a} · ${z.prod}</b><small>Tasa informada ${usd(z.apr, 1)}% anual</small></span><span class="rv"><b>${usd(z.q)} USDT</b><small class="st-ok">+${usd(z.ayer, 3)} USDT ayer</small></span></div>`).join('')}</div>`)}
+  ${card(`<h2>Futuros</h2><div class="list">${c.fut.map(z => `<div class="row">${badge('F', '#B06F12', 'sm')}<span class="rt"><b>${z.s} · ${z.lado} ${z.x}x</b><small>${z.q} BTC · entrada ${usd(z.entrada, 0)} · marca ${usd(z.marca, 0)} · liquidación ${usd(z.liq, 0)}</small></span><span class="rv"><b>${usd(z.margen)} USDT</b><small class="${z.pnl >= 0 ? 'st-ok' : 'neg'}">${z.pnl >= 0 ? '+' : ''}${usd(z.pnl)} sin realizar</small></span></div>`).join('')}</div>`)}
+  ${card(`<div class="tabs2 bxtabs" role="tablist"><button type="button" role="tab" aria-selected="${UI.bxTab !== 'mov'}" data-bxt="ops">Operaciones</button><button type="button" role="tab" aria-selected="${UI.bxTab === 'mov'}" data-bxt="mov">Depósitos y retiros</button></div>
+    <div class="list">${UI.bxTab === 'mov' ? BXD.mov.map(([f, t, a, q, red]) => `<div class="row">${badge(t === 'Depósito' ? '↓' : '↑', t === 'Depósito' ? '#1D7A50' : '#B3261E', 'sm')}<span class="rt"><b>${t} de ${a}</b><small>${f} · red ${red}</small></span><span class="rv"><b class="${t === 'Depósito' ? 'st-ok' : 'neg'}">${t === 'Depósito' ? '+' : '−'}${usd(q)} ${a}</b></span></div>`).join('')
+      : BXD.ops.map(([f, t, a, q, p]) => `<div class="row">${badge(a.slice(0, 3), '#1F7A6B', 'sm')}<span class="rt"><b>${t} de ${a}</b><small>${f} · ${q} a ${usd(p)} USDT</small></span><span class="rv"><b>${usd(q * p)} USDT</b></span></div>`).join('')}</div>`)}
+  <details class="ap card bxtec"><summary>Qué consultaría la app con tu clave (solo lectura)</summary><ul class="vlist">${[['Saldos de todas las cuentas', BX.rutas.todo], ['Activos spot', BX.rutas.spot], ['Posiciones de futuros', BX.rutas.futPos], ['Movimientos de futuros', BX.rutas.futMov], ['Historial de órdenes spot', BX.rutas.ordenes], ['Depósitos', BX.rutas.depositos], ['Retiros', BX.rutas.retiros], ['Cotizaciones (pública)', BX.rutas.precio]].map(([n, r]) => `<li>${IC.ok}<span>${n}<br><code>${r}</code></span></li>`).join('')}</ul><p class="muted small">La app nunca usa las rutas de órdenes, transferencias ni retiros, y la clave se crea solo con permiso de lectura.</p></details>
+  </div>`;
+  $$('[data-bxt]', v).forEach(b => b.addEventListener('click', () => { UI.bxTab = b.dataset.bxt; render(); }));
+  $$('[data-bxa]', v).forEach(b => b.addEventListener('click', () => fBxActivo(b.dataset.bxa)));
+}
+function fBxActivo(a) {
+  const z = bxCalc().sp.find(y => y.a === a), tc = usdtArs(), r = z.val - z.cost, ops = BXD.ops.filter(o => o[2] === a);
+  hoja(cab(a + ' · DEMO', 'Detalle del activo en BingX') + `<div class="vbody"><div class="bxdet"><span>Valuación</span><b>${usd(z.val)} USDT</b><small>≈ ${money(z.val * tc.v)}</small></div>
+    <div class="list"><div class="row"><span class="rt"><b>Cantidad</b></span><span class="rv"><b>${z.q.toLocaleString('es-AR', { maximumFractionDigits: 6 })}</b></span></div>
+    <div class="row"><span class="rt"><b>Precio promedio de compra</b></span><span class="rv"><b>${usd(z.pc)} USDT</b></span></div>
+    <div class="row"><span class="rt"><b>Precio actual</b><small>DEMO</small></span><span class="rv"><b>${usd(z.p)} USDT</b></span></div>
+    <div class="row"><span class="rt"><b>Resultado</b></span><span class="rv"><b class="${r >= 0 ? 'st-ok' : 'neg'}">${r >= 0 ? '+' : ''}${usd(r)} USDT (${pct(z.cost ? r / z.cost : 0, 1, true)})</b></span></div></div>
+    <h4 class="fi-h">Operaciones de ${a}</h4><div class="list">${ops.map(([f, t, , q, p]) => `<div class="row"><span class="rt"><b>${t}</b><small>${f}</small></span><span class="rv"><b>${q} a ${usd(p)}</b></span></div>`).join('') || '<p class="muted small">Sin operaciones.</p>'}</div>
+    <span class="simu">Datos DEMO · ficticios</span></div>`);
+}
+
+/* ---------- BingX: flujo de conexión ---------- */
+function fConectarBingx(paso = 1) {
+  const dots = `<div class="vsteps">${[1, 2, 3].map(i => `<i class="${i < paso ? 'ok' : i === paso ? 'on' : ''}"></i>`).join('')}<span>Paso ${paso} de 3</span></div>`;
+  let body = '', pie = '';
+  if (paso === 1) {
+    body = `<div class="vhero">${badge('BX', '#1F7A6B')}<div><b>Conectar tu cuenta de BingX</b><small>Mediante una clave de API de solo lectura</small></div></div>
+      <ul class="vlist"><li>${IC.ok}<span>Trae saldos, activos spot, inversión (earn), futuros, operaciones, depósitos y retiros.</span></li><li>${IC.ok}<span>Con permiso <b>solo de lectura</b>: la app no puede operar, transferir ni retirar.</span></li><li>${IC.ok}<span>La firma de cada consulta se hace en tu celular: la clave secreta no pasa por ningún servidor.</span></li></ul>
+      <div class="vaviso">${IC.alerta}<span>La conexión real todavía no está habilitada: primero la probamos con tu clave. Mientras tanto podés recorrer la <b>simulación DEMO</b>.</span></div>`;
+    pie = `<button class="btn" type="button" id="bxDemo">Ver simulación DEMO</button><button class="btn primary" type="button" id="bxSig">Cómo crear la clave</button>`;
+  } else if (paso === 2) {
+    body = `<b class="vt">En BingX (afuera de esta app)</b><ol class="vnum">
+      <li>Entrá a BingX y abrí tu <b>Perfil</b> → <b>Gestión de API</b>.</li><li>Tocá <b>Crear API</b>.</li><li>Ponele un nombre: <b>Centro Financiero Personal</b>.</li>
+      <li>Dejá marcado <b>solo Lectura</b>.</li><li>Dejá <b>desmarcados</b> Trading, Transferencias y Retiros.</li>
+      <li><b>Lista blanca de IP: dejala vacía.</b> La app consulta desde tu celular, que no tiene una IP fija. BingX informa que las claves de solo lectura no vencen aunque no tengan IP.</li>
+      <li>Completá la verificación de seguridad que te pida BingX.</li><li>Guardá la <b>API Key</b> y la <b>Secret Key</b> en un lugar seguro (la secreta se muestra una sola vez).</li><li>Volvé a esta app para completar la conexión.</li></ol>
+      <div class="vmock"><span class="vm-h">Permisos que tenés que dejar <em>(esquema)</em></span><div class="vm-perm ok">${IC.ok}<span>Lectura</span><b>Marcado</b></div><div class="vm-perm no">${IC.x}<span>Trading</span><b>Sin marcar</b></div><div class="vm-perm no">${IC.x}<span>Transferencias</span><b>Sin marcar</b></div><div class="vm-perm no">${IC.x}<span>Retiros</span><b>Sin marcar</b></div></div>
+      <div class="cfg-why">${IC.candado}<span>Nunca compartas las claves por chat, correo ni con nadie: solo se escriben en esta app, en tu celular.</span></div>`;
+    pie = `<button class="btn" type="button" id="bxAtras">Atrás</button><button class="btn primary" type="button" id="bxSig">Ya la creé</button>`;
+  } else {
+    body = `<b class="vt">Pegá tus claves</b><form class="frm" id="fBx" novalidate><label>API Key<input name="k" autocomplete="off" spellcheck="false" placeholder="Pegala acá" ${BINGX_REAL ? '' : 'disabled'}></label><label>Secret Key<input name="s" type="password" autocomplete="off" placeholder="Pegala acá" ${BINGX_REAL ? '' : 'disabled'}></label></form>
+      <ul class="vlist cand"><li>${IC.candado}<span>Se guardan solo en este celular y se usan para firmar consultas de lectura.</span></li><li>${IC.candado}<span>Si la clave tuviera permisos de trading o retiro, la app la rechaza.</span></li></ul>
+      ${BINGX_REAL ? '' : `<div class="vaviso">${IC.alerta}<span><b>Todavía no habilitado.</b> En la próxima versión se activa este paso: validar la clave, consultar tu cuenta e importar tus posiciones. Por ahora, mirá cómo quedaría con datos DEMO.</span></div>`}`;
+    pie = `<button class="btn" type="button" id="bxAtras">Atrás</button><button class="btn primary" type="button" id="bxDemo">Ver simulación DEMO</button>`;
+  }
+  hoja(cab('BingX', 'Conectar cuenta') + dots + `<div class="vbody">${body}</div><div class="actions vpie">${pie}</div>`, (s) => {
+    $('#bxSig', s)?.addEventListener('click', () => fConectarBingx(paso + 1));
+    $('#bxAtras', s)?.addEventListener('click', () => fConectarBingx(paso - 1));
+    $('#bxDemo', s)?.addEventListener('click', () => { cerrarHoja(); S.bxDemoVisto = true; guardar(); location.hash = 'bingx-demo'; });
+  });
+  $('#sheet').dataset.guia = 'bingx-' + paso;
+}
+
+/* ---------- USDT cargado a mano con rendimiento diario estimado ---------- */
+function fUsdtEstimado() {
+  form({ titulo: 'USDT en inversión (a mano)', sub: 'BingX · rendimiento diario estimado', guia: 'usdt', fin: finAlta,
+    campos: `<div class="cfg-why">${IC.info}<span>Cargá cuánto USDT tenés en inversión y la tasa anual que te muestra BingX. La app suma todos los días el rendimiento <b>estimado</b> con esa tasa. Si BingX cambia la tasa, actualizala acá.</span></div>
+      <div class="two"><label>USDT en inversión<input name="q" inputmode="decimal" placeholder="0"></label><label>Tasa anual (%)<input name="apr" inputmode="decimal" placeholder="Ej.: 6"></label></div>
+      <label>Desde<input type="date" name="f" value="${hoyISO()}"></label>`,
+    validar: (x) => [!(num(x.q) > 0) && { t: 'Ingresá cuánto USDT tenés.' }, !(num(x.apr) >= 0 && num(x.apr) < 100) && { t: 'Ingresá la tasa anual.' }].filter(Boolean),
+    efecto: (x) => num(x.q) > 0 ? `rinde ≈ <b>${usd(num(x.q) * num(x.apr) / 100 / 365, 4)} USDT por día</b> (estimado)` : '',
+    aplicar: (x) => { let p = S.plataformas.find(y => y.tipoCat === 'bingx');
+      if (!p) { p = { id: 'pl' + uid(), nombre: 'BingX', sigla: 'BX', moneda: 'USD', tipoCat: 'bingx' }; S.plataformas.push(p); COL_PLAT[p.id] = '#1F7A6B'; S.cuentas.push({ id: 'cash-' + p.id, nombre: 'Disponible en BingX', plataforma: p.id, moneda: 'USD', saldo: 0 }); }
+      const pos0 = { id: 'ps' + uid(), plat: p.id, ticker: 'USDT', nombre: 'USDT en inversión', clase: 'Cripto', expo: 'Dólar', moneda: 'USD', cant: num(x.q), precio: 1, costo: num(x.q), origen: 'manual', precioFuente: 'estimado', rinde: { base: num(x.q), apr: num(x.apr), desde: x.f } };
+      S.posiciones.push(pos0); acumularRendimientos(); return { ids: [p.id], titulo: 'USDT agregado', toast: 'USDT agregado · rendimiento diario estimado' }; } });
+}
+function acumularRendimientos() {
+  if (!S) return; let cambio = false;
+  S.posiciones.forEach(p => { if (!p.rinde) return; const d = Math.max(0, Math.floor((Date.parse(hoyISO()) - Date.parse(p.rinde.desde)) / 864e5));
+    const q = p.rinde.base * Math.pow(1 + p.rinde.apr / 100 / 365, d); if (Math.abs(q - p.cant) > 1e-9) { p.cant = q; cambio = true; } p.precioHora = `estimado · ${d} días a ${p.rinde.apr}%`; });
+  if (cambio) guardar();
+}
 
 /* ================= render ================= */
 function render() {
@@ -2017,7 +2206,7 @@ function render() {
   if (r.startsWith('plataforma-')) t = plat(r.slice(11))?.nombre; if (r.startsWith('activo-')) t = pos(r.slice(7))?.ticker; if (r.startsWith('oportunidad-')) t = 'Recomendación';
   if (r.startsWith('mes-')) t = 'Gastos de ' + mesLargo(r.slice(4)); if (r.startsWith('medios-')) t = 'Medios de pago'; if (r === 'ajustes') t = 'Ajustes';
   if (r.startsWith('gastos-')) t = 'Movimientos de ' + mesLargo(r.slice(7)); if (r.startsWith('cat-')) t = cat(r.slice(4, -8)).corto; if (r.startsWith('meta-')) t = S.metas.find(m => m.id === r.slice(5))?.nombre || 'Meta'; if (r.startsWith('clase-')) t = decodeURIComponent(r.slice(6));
-  t = { categorias: 'Categorías', disponible: 'Disponible del mes', liquido: 'Dinero disponible', aportes: 'Aportes y retiros', 'cartera-rendimiento': 'Rendimiento', 'cartera-diversificacion': 'Diversificación' }[r] || t;
+  t = { categorias: 'Categorías', disponible: 'Disponible del mes', liquido: 'Dinero disponible', aportes: 'Aportes y retiros', 'cartera-rendimiento': 'Rendimiento', 'cartera-diversificacion': 'Diversificación', 'bingx-demo': 'BingX · simulación' }[r] || t;
   const back = volver(r);
   $('#top').innerHTML = `${back ? `<a class="back" href="#${back}" aria-label="Volver">${IC.atras}</a>` : ''}<h1>${esc(t || 'Inicio')}</h1>${S.modo === 'propio' ? '' : '<span class="demo-tag">DEMO</span>'}<a class="avatar" href="#ajustes" aria-label="Cuenta y ajustes">${avatarInner()}</a>`;
   const uni = universoDe(r), v0 = $('#view'); if (document.body.dataset.uni !== uni) { v0.classList.remove('fade'); void v0.offsetWidth; v0.classList.add('fade'); }
@@ -2029,6 +2218,7 @@ function render() {
     configurar: () => vConfigurar(v, c), inversiones: () => vInversiones(v, c), operaciones: () => vOperaciones(v), 'analisis-gastos': () => vGastos(v, c), 'analisis-cartera': () => vCartera(v, c), metas: () => vMetas(v, c), oportunidades: () => vOportunidades(v, c), ajustes: () => vAjustes(v), categorias: () => vCategorias(v, c), disponible: () => vDisponible(v, c), liquido: () => vLiquido(v, c), aportes: () => vAportes(v, c), 'cartera-rendimiento': () => vCarteraRend(v, c), 'cartera-diversificacion': () => vCarteraDiv(v, c) };
   if (S.modo === 'propio' && r === 'oportunidades') { vOportPropio(v); return; }
   if (S.modo === 'propio' && r === 'inversiones') { vInversionesPropio(v, c); return; }
+  if (r === 'bingx-demo') { vBingxDemo(v); return; }
   if (S.modo === 'propio' && ['analisis-cartera', 'cartera-rendimiento'].includes(r) && !(S.historia || []).length) { v.innerHTML = card(`<div class="estvac">${IC.analisis}<span><b>El análisis de tu cartera se arma con el tiempo</b><small>La app guarda una foto de tu cartera cada mes. Con la primera foto vas a ver acá la evolución y el rendimiento. Mientras tanto podés ver cómo está repartida.</small></span><a class="btn sm" href="#cartera-diversificacion">Ver diversificación</a></div>`); return; }
   if (S.modo === 'propio' && r === 'inicio') { enSetup() ? vBienvenida(v) : vInicioPropio(v, c); return; }
   if (V[r]) V[r](); else if (r.startsWith('entidad-')) vEntidad(v, r.slice(8)); else if (r.startsWith('tarjeta-')) vTarjeta(v, r.slice(8));
