@@ -1,0 +1,6 @@
+{
+  "appId": "ar.centrofinanciero.app",
+  "appName": "Centro Financiero",
+  "webDir": "www",
+  "plugins": { "CapacitorHttp": { "enabled": true } }
+}

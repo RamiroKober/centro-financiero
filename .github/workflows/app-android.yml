@@ -1,0 +1,50 @@
+name: App Android
+on:
+  push:
+    paths: ['app/**', '.github/workflows/app-android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      KS_PASS: ${{ secrets.KS_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Firma fija de la app (permite actualizar sin perder datos)
+        run: |
+          if [ -z "$KS_PASS" ]; then echo "::error::Falta el secreto KS_PASS en Settings > Secrets and variables > Actions"; exit 1; fi
+          if [ ! -f app/firma.p12 ]; then
+            keytool -genkeypair -keystore app/firma.p12 -storetype PKCS12 -storepass "$KS_PASS" -keypass "$KS_PASS" -alias cf -keyalg RSA -keysize 4096 -validity 36500 -dname "CN=Centro Financiero"
+            git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+            git add app/firma.p12; git commit -m "Firma de la app (archivo protegido con la contraseña KS_PASS)"; git push
+          fi
+      - name: Preparar Android
+        working-directory: app
+        run: |
+          npm install
+          npx cap add android
+          npx cap sync android
+          sed -i "s/versionCode [0-9]*/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"$(node -p "require('./package.json').version")\"/" android/app/build.gradle
+      - name: Compilar
+        working-directory: app/android
+        run: ./gradlew assembleRelease --no-daemon
+      - name: Firmar
+        working-directory: app
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/zipalign -p -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk alineada.apk
+          $BT/apksigner sign --ks firma.p12 --ks-pass env:KS_PASS --key-pass env:KS_PASS --out CentroFinanciero.apk alineada.apk
+          echo "VERSION=$(node -p "require('./package.json').version")" >> $GITHUB_ENV
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          name: Centro Financiero ${{ env.VERSION }} (Android)
+          body: Descargá CentroFinanciero.apk desde el celular Android. Tus datos quedan solo en el celular. Para actualizar, instalá la nueva versión encima de la anterior.
+          files: app/CentroFinanciero.apk
+          make_latest: true
