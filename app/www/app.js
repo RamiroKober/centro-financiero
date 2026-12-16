@@ -2091,26 +2091,37 @@ async function bxHora() { // consulta pública: no usa claves
 }
 const BX_ERR = { 100001: 'La firma no coincide: revisá que la Secret Key esté completa, sin espacios.', 100413: 'La API Key es incorrecta o fue borrada.',
   100419: 'La clave tiene lista blanca de IP y tu celular no está en ella. Editá la clave y dejá la lista vacía.',
-  100421: 'La hora del celular no coincide con la de BingX.', 100410: 'BingX pidió esperar unos minutos por exceso de consultas.' };
+  100421: 'La hora del celular no coincide con la de BingX.', 100410: 'BingX pidió esperar unos minutos por exceso de consultas.',
+  100004: 'La clave no tiene el permiso que pide esta consulta.', 100400: 'BingX no reconoce esta consulta o sus datos.', 100500: 'BingX está ocupado; probá de nuevo en un rato.' };
 async function bxGet(clave, secreto, ruta, params = {}) { // solo GET de lectura: la app nunca usa rutas de órdenes, transferencias ni retiros
   const p = { ...params, recvWindow: '10000', timestamp: String(Date.now() + bxDesfase) };
   const q = Object.keys(p).sort().map(k => `${k}=${p[k]}`).join('&'), firma = await bxFirmar(secreto, q);
-  const x = await http(`${BX.base}${ruta}?${q}&signature=${firma}`, { headers: { 'X-BX-APIKEY': clave } });
-  if (!x.j || x.j.code !== 0) { const c = x.j && x.j.code; const e = new Error(BX_ERR[c] || (x.j && x.j.msg) || 'BingX respondió ' + x.status); e.code = c; throw e; }
-  return x.j.data;
+  const r = await fetch(`${BX.base}${ruta}?${q}&signature=${firma}`, { headers: { 'X-BX-APIKEY': clave } });
+  const t = await r.text(); let x = null; try { x = JSON.parse(t); } catch (_) {}
+  if (!x || Number(x.code) !== 0) {
+    const c = x && x.code; const e = new Error(`${BX_ERR[c] || (x && x.msg) || 'Respuesta inesperada'} (código ${c ?? 'sin código'}, HTTP ${r.status})`);
+    e.code = c; e.crudo = (t || '').replace(/\s+/g, ' ').slice(0, 180); throw e;
+  }
+  return x.data;
 }
 const BX_CUENTAS = { sopt: 'Spot', fund: 'Fondos', eran: 'Inversión (Earn)', USDTMPerp: 'Futuros USDT', coinMPerp: 'Futuros en moneda', stdFutures: 'Futuros estándar', copyTrading: 'Copy trading', grid: 'Grid', c2c: 'C2C' };
 async function bxPrueba(clave, secreto, pinta) {
   const L = []; const add = (ok, t, d = '') => { L.push({ ok, t, d }); pinta(L); };
   try { const d = await bxHora(); add(true, 'Conexión con BingX', `diferencia de hora ${(d / 1000).toFixed(1)} s`); }
   catch (e) { add(false, 'Conexión con BingX', e.message); return L; }
-  let per;
+  const AUTH = [100001, 100413, 100419, 100421];
+  let per = null;
   try { per = await bxGet(clave, secreto, '/openApi/v1/account/apiPermissions'); add(true, 'Clave y firma', 'BingX aceptó la clave'); }
-  catch (e) { add(false, 'Clave y firma', e.message); return L; }
-  const extra = [['enableSpotAndMarginTrading', 'Trading'], ['enableFutures', 'Futuros'], ['enableWithdrawals', 'Retiros'], ['enableInternalTransfer', 'Transferencias internas'], ['permitsUniversalTransfer', 'Transferencias'], ['enableVanillaOptions', 'Opciones']].filter(([k]) => per[k] === true).map(([, n]) => n);
-  if (extra.length) { add(false, 'Permisos', `Esta clave también permite: ${extra.join(', ')}. Borrala en BingX y creá una solo de lectura. La prueba se detiene acá.`); return L; }
-  add(true, 'Permisos', `solo lectura${per.ipRestrict ? ' · con lista de IP' : ' · sin lista de IP'}`);
-  const paso = async (t, fn) => { try { add(true, t, await fn()); } catch (e) { add(false, t, e.message); } };
+  catch (e) {
+    if (AUTH.includes(Number(e.code))) { add(false, 'Clave y firma', e.message + (e.crudo ? ' · respuesta: ' + e.crudo : '')); return L; }
+    add(false, 'Consulta de permisos', e.message + (e.crudo ? ' · respuesta: ' + e.crudo : '') + ' · Sigo con las consultas de saldos (todas son de solo lectura).');
+  }
+  if (per) {
+    const extra = [['enableSpotAndMarginTrading', 'Trading'], ['enableFutures', 'Futuros'], ['enableWithdrawals', 'Retiros'], ['enableInternalTransfer', 'Transferencias internas'], ['permitsUniversalTransfer', 'Transferencias'], ['enableVanillaOptions', 'Opciones']].filter(([k]) => per[k] === true).map(([, n]) => n);
+    if (extra.length) { add(false, 'Permisos', `Esta clave también permite: ${extra.join(', ')}. Borrala en BingX y creá una solo de lectura. La prueba se detiene acá.`); return L; }
+    add(true, 'Permisos', `solo lectura${per.ipRestrict ? ' · con lista de IP' : ' · sin lista de IP'}`);
+  }
+  const paso = async (t, fn) => { try { add(true, t, await fn()); } catch (e) { add(false, t, e.message + (e.crudo ? ' · respuesta: ' + e.crudo : '')); } };
   await paso('Resumen por cuenta', async () => { const d = await bxGet(clave, secreto, BX.rutas.todo); const c = (d || []).filter(z => Number(z.usdtBalance) > 0);
     L.cuentas = c.map(z => ({ n: BX_CUENTAS[z.accountType] || z.accountType, v: Number(z.usdtBalance) })); return c.length ? `${c.length} cuenta${c.length > 1 ? 's' : ''} con saldo` : 'sin saldos'; });
   await paso('Billetera de fondos', async () => { const d = await bxGet(clave, secreto, '/openApi/fund/v1/account/balance'); const n = ((d && d.assets) || []).filter(z => Number(z.free) + Number(z.locked) > 0).length; return `${n} moneda${n === 1 ? '' : 's'} con saldo`; });
