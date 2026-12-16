@@ -115,7 +115,17 @@
     let d = fila('wait', 'Conectando con IOL…');
     const body = new URLSearchParams({ username: u, password: p, grant_type: 'password' });
     let x = await pedir('/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
-    if (x.e || !x.r.ok || !x.j || !x.j.access_token) { marcar(d, 'no', 'Conexión con IOL', motivo(x.e, x.r || {})); fin(); return; }
+    if (x.e) {
+      // Diagnóstico: ¿IOL responde pero el navegador bloquea la lectura (CORS), o no hay conexión?
+      // Se usan datos ficticios: tu usuario y contraseña NO se vuelven a enviar.
+      let online = false;
+      try { await fetch(API + '/token', { method: 'POST', mode: 'no-cors', body: new URLSearchParams({ username: 'diagnostico', password: 'diagnostico', grant_type: 'password' }) }); online = true; } catch (_) {}
+      marcar(d, 'no', 'Conexión con IOL', online
+        ? 'IOL está en línea, pero no permite que una página web lea sus respuestas (bloqueo CORS). No es un problema de tu usuario ni de tu contraseña.'
+        : 'No se pudo llegar a IOL: revisá la conexión a internet y probá de nuevo.');
+      fin(); return;
+    }
+    if (!x.r.ok || !x.j || !x.j.access_token) { marcar(d, 'no', 'Conexión con IOL', motivo(null, x.r)); fin(); return; }
     tok = x.j.access_token; ref = x.j.refresh_token || null;
     marcar(d, 'ok', 'Conexión con IOL', 'IOL aceptó el usuario y la contraseña desde este celular');
     const durA = x.j.expires_in || hastaFecha(x.j['.expires']), durR = hastaFecha(x.j['.refreshexpires']);
