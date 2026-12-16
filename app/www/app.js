@@ -165,7 +165,7 @@ const IC = {
 const ACC = [['gasto', 'Gasto', IC.gasto], ['ingreso', 'Ingreso', IC.ingreso], ['transferencia', 'Transferir', IC.transferir], ['inversion', 'Invertir', IC.invertir], ['prestamo', 'Préstamo', IC.prestamo], ['movimientos', 'Movimientos', IC.movimientos]];
 
 /* ================= rutas ================= */
-const SECC = [['finanzas', 'Finanzas', IC.finanzas], ['analisis', 'Análisis', IC.analisis], ['inicio', 'Inicio', IC.inicio], ['inversiones', 'Inversiones', IC.inversiones], ['oportunidades', 'Oportunidades', IC.oportunidades]];
+const SECC = [['finanzas', 'Finanzas', IC.finanzas], ['analisis', 'Análisis', IC.analisis], ['inicio', 'Inicio', IC.inicio], ['inversiones', 'Inversiones', IC.inversiones], ['oportunidades', 'Radar', IC.oportunidades]];
 const ruta = () => (location.hash || '#inicio').slice(1) || 'inicio';
 /* universo cromático: Finanzas (azul), Inversiones (violeta), Inicio (identidad propia, punto de encuentro) */
 const universoDe = (r) => /^(inversiones|bingx-|plataforma-|activo-|operaciones|aportes|clase-|analisis-cartera|cartera-|oportunidad)/.test(r) ? 'inv'
@@ -1256,7 +1256,7 @@ function vInversiones(v, c) {
 }
 function masInv() {
   const it = (href, ic, t, s) => `<a class="row" href="#${href}" data-cerrar><span class="ri v">${IC[ic]}</span><span class="rt"><b>${t}</b><small>${s}</small></span>${IC.flecha}</a>`;
-  hoja(cab('Más opciones', 'Inversiones') + `<div class="list">${it('operaciones', 'movimientos', 'Historial de operaciones', 'Compras, ventas, aportes y retiros')}${it('aportes', 'transferir', 'Aportes y retiros', 'Lo que pasó de Finanzas a tus plataformas')}${it('analisis-cartera', 'analisis', 'Análisis de cartera', 'Evolución, rendimiento y composición')}${it('cartera-diversificacion', 'inversiones', 'Diversificación', 'Concentración y peso de cada activo')}${it('oportunidades', 'oportunidades', 'Oportunidades', 'Diagnóstico y recomendaciones')}</div>`);
+  hoja(cab('Más opciones', 'Inversiones') + `<div class="list">${it('operaciones', 'movimientos', 'Historial de operaciones', 'Compras, ventas, aportes y retiros')}${it('aportes', 'transferir', 'Aportes y retiros', 'Lo que pasó de Finanzas a tus plataformas')}${it('analisis-cartera', 'analisis', 'Análisis de cartera', 'Evolución, rendimiento y composición')}${it('cartera-diversificacion', 'inversiones', 'Diversificación', 'Concentración y peso de cada activo')}${it('oportunidades', 'oportunidades', 'Radar', 'Diagnóstico y recomendaciones')}</div>`);
 }
 function infoInv() {
   const c = calc();
@@ -2246,7 +2246,7 @@ function render() {
     if (r.startsWith('gastos-')) UI.gx = { tipo: '', cat: P.get('cat') || '', medio: P.get('medio') || '', q: '', orden: 'fd', mes: r.slice(7) };
     history.replaceState(null, '', '#' + r); }
   const sec = seccionDe(r), c = calc();
-  const T = { configurar: 'Configuración inicial', inicio: 'Inicio', patrimonio: 'Patrimonio total', finanzas: 'Finanzas', movimientos: 'Movimientos', prestamos: 'Préstamos', tarjetas: 'Tarjetas de crédito', deudas: 'Compromisos a pagar', inversiones: 'Inversiones', operaciones: 'Historial de operaciones', 'analisis-gastos': 'Análisis', 'analisis-cartera': 'Análisis', metas: 'Metas', oportunidades: 'Oportunidades' };
+  const T = { configurar: 'Configuración inicial', inicio: 'Inicio', patrimonio: 'Patrimonio total', finanzas: 'Finanzas', movimientos: 'Movimientos', prestamos: 'Préstamos', tarjetas: 'Tarjetas de crédito', deudas: 'Compromisos a pagar', inversiones: 'Inversiones', operaciones: 'Historial de operaciones', 'analisis-gastos': 'Análisis', 'analisis-cartera': 'Análisis', metas: 'Metas', oportunidades: 'Radar' };
   let t = T[r];
   if (r.startsWith('entidad-')) t = S.entidades.find(e => e.id === r.slice(8))?.nombre; if (r.startsWith('tarjeta-')) { const x = tarjeta(r.slice(8)); t = x ? x.nombre : ''; }
   if (r.startsWith('plataforma-')) t = plat(r.slice(11))?.nombre; if (r.startsWith('activo-')) t = pos(r.slice(7))?.ticker; if (r.startsWith('oportunidad-')) t = 'Recomendación';
