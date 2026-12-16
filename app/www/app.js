@@ -2082,10 +2082,46 @@ async function bxFirmar(secreto, texto) { // HMAC-SHA256 en el celular: la clave
   const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(secreto), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return [...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(texto)))].map(b => b.toString(16).padStart(2, '0')).join('');
 }
-async function bxGet(clave, secreto, ruta, params = {}) { // solo GET: la app nunca usa rutas de órdenes, transferencias ni retiros
-  const q = new URLSearchParams({ ...params, timestamp: String(Date.now()) }).toString(), firma = await bxFirmar(secreto, q);
+let bxDesfase = 0; // diferencia entre la hora de BingX y la del celular (ms)
+async function bxHora() { // consulta pública: no usa claves
+  const t0 = Date.now(), x = await http(`${BX.base}/openApi/swap/v2/server/time`), t1 = Date.now();
+  const st = x.j && x.j.data && Number(x.j.data.serverTime);
+  if (!st) throw new Error('BingX no respondió la hora (' + x.status + ')');
+  bxDesfase = st - Math.round((t0 + t1) / 2); return bxDesfase;
+}
+const BX_ERR = { 100001: 'La firma no coincide: revisá que la Secret Key esté completa, sin espacios.', 100413: 'La API Key es incorrecta o fue borrada.',
+  100419: 'La clave tiene lista blanca de IP y tu celular no está en ella. Editá la clave y dejá la lista vacía.',
+  100421: 'La hora del celular no coincide con la de BingX.', 100410: 'BingX pidió esperar unos minutos por exceso de consultas.' };
+async function bxGet(clave, secreto, ruta, params = {}) { // solo GET de lectura: la app nunca usa rutas de órdenes, transferencias ni retiros
+  const p = { ...params, recvWindow: '10000', timestamp: String(Date.now() + bxDesfase) };
+  const q = Object.keys(p).sort().map(k => `${k}=${p[k]}`).join('&'), firma = await bxFirmar(secreto, q);
   const x = await http(`${BX.base}${ruta}?${q}&signature=${firma}`, { headers: { 'X-BX-APIKEY': clave } });
-  if (!x.ok || !x.j || x.j.code !== 0) throw new Error((x.j && x.j.msg) || 'BingX respondió ' + x.status); return x.j.data;
+  if (!x.j || x.j.code !== 0) { const c = x.j && x.j.code; const e = new Error(BX_ERR[c] || (x.j && x.j.msg) || 'BingX respondió ' + x.status); e.code = c; throw e; }
+  return x.j.data;
+}
+const BX_CUENTAS = { sopt: 'Spot', fund: 'Fondos', eran: 'Inversión (Earn)', USDTMPerp: 'Futuros USDT', coinMPerp: 'Futuros en moneda', stdFutures: 'Futuros estándar', copyTrading: 'Copy trading', grid: 'Grid', c2c: 'C2C' };
+async function bxPrueba(clave, secreto, pinta) {
+  const L = []; const add = (ok, t, d = '') => { L.push({ ok, t, d }); pinta(L); };
+  try { const d = await bxHora(); add(true, 'Conexión con BingX', `diferencia de hora ${(d / 1000).toFixed(1)} s`); }
+  catch (e) { add(false, 'Conexión con BingX', e.message); return L; }
+  let per;
+  try { per = await bxGet(clave, secreto, '/openApi/v1/account/apiPermissions'); add(true, 'Clave y firma', 'BingX aceptó la clave'); }
+  catch (e) { add(false, 'Clave y firma', e.message); return L; }
+  const extra = [['enableSpotAndMarginTrading', 'Trading'], ['enableFutures', 'Futuros'], ['enableWithdrawals', 'Retiros'], ['enableInternalTransfer', 'Transferencias internas'], ['permitsUniversalTransfer', 'Transferencias'], ['enableVanillaOptions', 'Opciones']].filter(([k]) => per[k] === true).map(([, n]) => n);
+  if (extra.length) { add(false, 'Permisos', `Esta clave también permite: ${extra.join(', ')}. Borrala en BingX y creá una solo de lectura. La prueba se detiene acá.`); return L; }
+  add(true, 'Permisos', `solo lectura${per.ipRestrict ? ' · con lista de IP' : ' · sin lista de IP'}`);
+  const paso = async (t, fn) => { try { add(true, t, await fn()); } catch (e) { add(false, t, e.message); } };
+  await paso('Resumen por cuenta', async () => { const d = await bxGet(clave, secreto, BX.rutas.todo); const c = (d || []).filter(z => Number(z.usdtBalance) > 0);
+    L.cuentas = c.map(z => ({ n: BX_CUENTAS[z.accountType] || z.accountType, v: Number(z.usdtBalance) })); return c.length ? `${c.length} cuenta${c.length > 1 ? 's' : ''} con saldo` : 'sin saldos'; });
+  await paso('Billetera de fondos', async () => { const d = await bxGet(clave, secreto, '/openApi/fund/v1/account/balance'); const n = ((d && d.assets) || []).filter(z => Number(z.free) + Number(z.locked) > 0).length; return `${n} moneda${n === 1 ? '' : 's'} con saldo`; });
+  await paso('Spot', async () => { const d = await bxGet(clave, secreto, BX.rutas.spot); const n = ((d && d.balances) || []).filter(z => Number(z.free) + Number(z.locked) > 0).length; return `${n} moneda${n === 1 ? '' : 's'} con saldo`; });
+  await paso('Futuros', async () => { const d = await bxGet(clave, secreto, BX.rutas.futBalance); return Array.isArray(d) ? `${d.length} saldo${d.length === 1 ? '' : 's'} leído${d.length === 1 ? '' : 's'}` : 'saldo leído'; });
+  await paso('Depósitos', async () => { const d = await bxGet(clave, secreto, BX.rutas.depositos); const n = Array.isArray(d) ? d.length : 0; return `${n} registro${n === 1 ? '' : 's'} recientes`; });
+  return L;
+}
+function bxReporte(L, conMontos) {
+  const t = `Prueba BingX · ${new Date().toLocaleString('es-AR')} · Android\n` + L.map(z => `${z.ok ? 'OK' : 'ERROR'} · ${z.t}${z.d ? ' · ' + z.d : ''}`).join('\n');
+  return t + ((L.cuentas || []).length ? '\nCuentas: ' + L.cuentas.map(c => conMontos ? `${c.n} ${usd(c.v)} USDT` : c.n).join(' · ') : '');
 }
 
 /* ---------- BingX: datos DEMO (ficticios) ---------- */
@@ -2156,15 +2192,25 @@ function fConectarBingx(paso = 1) {
       <div class="cfg-why">${IC.candado}<span>Nunca compartas las claves por chat, correo ni con nadie: solo se escriben en esta app, en tu celular.</span></div>`;
     pie = `<button class="btn" type="button" id="bxAtras">Atrás</button><button class="btn primary" type="button" id="bxSig">Ya la creé</button>`;
   } else {
-    body = `<b class="vt">Pegá tus claves</b><form class="frm" id="fBx" novalidate><label>API Key<input name="k" autocomplete="off" spellcheck="false" placeholder="Pegala acá" ${BINGX_REAL ? '' : 'disabled'}></label><label>Secret Key<input name="s" type="password" autocomplete="off" placeholder="Pegala acá" ${BINGX_REAL ? '' : 'disabled'}></label></form>
-      <ul class="vlist cand"><li>${IC.candado}<span>Se guardan solo en este celular y se usan para firmar consultas de lectura.</span></li><li>${IC.candado}<span>Si la clave tuviera permisos de trading o retiro, la app la rechaza.</span></li></ul>
-      ${BINGX_REAL ? '' : `<div class="vaviso">${IC.alerta}<span><b>Todavía no habilitado.</b> En la próxima versión se activa este paso: validar la clave, consultar tu cuenta e importar tus posiciones. Por ahora, mirá cómo quedaría con datos DEMO.</span></div>`}`;
-    pie = `<button class="btn" type="button" id="bxAtras">Atrás</button><button class="btn primary" type="button" id="bxDemo">Ver simulación DEMO</button>`;
+    body = `<b class="vt">Probar la conexión</b><form class="frm" id="fBx" novalidate><label>API Key<input name="k" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pegala acá"></label><label>Secret Key<input name="s" type="password" autocomplete="off" autocapitalize="off" placeholder="Pegala acá"></label></form>
+      <ul class="vlist cand"><li>${IC.candado}<span>Es una <b>prueba</b>: las claves quedan solo en la memoria mientras dura y <b>no se guardan</b>. Al cerrar esta ventana se borran.</span></li><li>${IC.candado}<span>La app primero revisa los permisos: si la clave puede operar, transferir o retirar, la rechaza y no lee nada más.</span></li><li>${IC.candado}<span>Los montos se ven solo acá. El botón Copiar arma un resumen sin montos.</span></li></ul>
+      <div id="bxRes"></div>`;
+    pie = `<button class="btn" type="button" id="bxAtras">Atrás</button><button class="btn primary" type="button" id="bxProbar">Probar conexión</button>`;
   }
   hoja(cab('BingX', 'Conectar cuenta') + dots + `<div class="vbody">${body}</div><div class="actions vpie">${pie}</div>`, (s) => {
     $('#bxSig', s)?.addEventListener('click', () => fConectarBingx(paso + 1));
     $('#bxAtras', s)?.addEventListener('click', () => fConectarBingx(paso - 1));
     $('#bxDemo', s)?.addEventListener('click', () => { cerrarHoja(); S.bxDemoVisto = true; guardar(); location.hash = 'bingx-demo'; });
+    $('#bxProbar', s)?.addEventListener('click', async (ev) => {
+      const k = $('[name=k]', s).value.trim(), sc = $('[name=s]', s).value.trim(), res = $('#bxRes', s), bt = ev.currentTarget;
+      if (!k || !sc) { toast('Pegá la API Key y la Secret Key'); return; }
+      if (!window.Capacitor) { res.innerHTML = `<div class="vaviso">${IC.alerta}<span>La prueba funciona desde la app instalada en Android. En el navegador, BingX bloquea la consulta.</span></div>`; return; }
+      bt.disabled = true; bt.textContent = 'Probando…';
+      const pinta = (L) => { res.innerHTML = `<div class="bxprueba">${L.map(z => `<div class="bxp ${z.ok ? 'ok' : 'no'}">${z.ok ? IC.ok : IC.x}<span><b>${esc(z.t)}</b><small>${esc(z.d)}</small></span></div>`).join('')}${(L.cuentas || []).length ? `<div class="bxp-c">${L.cuentas.map(c => `<div><span>${esc(c.n)}</span><b>${usd(c.v)} USDT</b></div>`).join('')}</div>` : ''}</div>`; };
+      const L = await bxPrueba(k, sc, pinta); pinta(L);
+      bt.disabled = false; bt.textContent = 'Copiar resultado';
+      bt.onclick = (e2) => { e2.stopImmediatePropagation(); navigator.clipboard.writeText(bxReporte(L, false)).then(() => toast('Resultado copiado, sin montos')).catch(() => toast('No se pudo copiar')); };
+    }, { once: true });
   });
   $('#sheet').dataset.guia = 'bingx-' + paso;
 }
