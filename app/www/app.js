@@ -873,7 +873,7 @@ function acceso(modo = 'entrar', email0 = '') {
   const a = $('#acceso'); a.hidden = false; document.body.classList.add('lock'); document.body.dataset.uni = 'home';
   const reg = modo === 'crear', rec = modo === 'recuperar', guardado = ls.get(RKEY) || '';
   if (!email0 && !reg) email0 = guardado;
-  a.innerHTML = `<div class="auth"><div class="logo"><i></i><b>Centro Financiero</b><small>Tu patrimonio, ordenado y bajo control</small></div>
+  a.innerHTML = `<div class="auth"><div class="logo"><i></i><b>Neto</b><small>Que tu plata rinda y tus cuentas cierren</small></div>
     ${rec ? `<div class="auth-h"><button type="button" class="link" data-m="entrar">${IC.atras} Volver</button><h2>Restablecer PIN</h2><p class="muted small">Tus datos están solo en este celular y no hay forma de verificar quién sos sin un servidor. Por seguridad, <b>definir un PIN nuevo borra los datos de esta cuenta</b> en este celular (podrás recuperarlos desde tu copia de respaldo cuando esté disponible).</p></div>`
       : `<div class="tabs2 auth-tabs" role="tablist"><button type="button" role="tab" aria-selected="${!reg}" data-m="entrar">Iniciar sesión</button><button type="button" role="tab" aria-selected="${reg}" data-m="crear">Crear cuenta</button></div>`}
     <form class="frm" id="fAuth" novalidate>${reg ? '<label><span>Nombre <span class="opc">(opcional)</span></span><input name="nombre" autocomplete="given-name" maxlength="40" placeholder="Cómo querés que te llamemos"></label>' : ''}
@@ -1459,7 +1459,7 @@ function vConfigurar(v, c) {
     <button type="button" class="btn addbig" id="cfgAddMeta">${IC.plus} Crear otra meta</button>${pie('Más adelante')}`;
   if (k === 'revision') { const sec = (id, t, cuerpo) => `<div class="rev"><div class="rev-h"><b>${t}</b><button type="button" class="link" data-cfgpaso="${id}">Editar</button></div>${cuerpo}</div>`;
     const li = (a, b) => `<div class="rl"><span>${a}</span><b>${b}</b></div>`, nada = '<p class="muted small">No cargaste nada. Lo podés completar más adelante.</p>';
-    panel = `<h2>Revisá tu configuración</h2><p class="sub">Así va a quedar tu Centro Financiero. Podés corregir cualquier dato antes de confirmar.</p>
+    panel = `<h2>Revisá tu configuración</h2><p class="sub">Así va a quedar Neto. Podés corregir cualquier dato antes de confirmar.</p>
     ${sec('dinero', 'Dinero', cs.map(x => li(esc(nombreDe(x.id)) + (x.moneda !== 'ARS' ? ' (' + x.moneda + ')' : ''), money(x.saldo, x.moneda))).join('') || nada)}
     ${sec('tarjetas', 'Tarjetas', S.tarjetas.map(t => li(esc(t.nombre + ' · ' + t.emisor), '−' + money(resumenTarjeta(t).deuda))).join('') + (S.debito || []).map(d => li('Débito · ' + esc(d.emisor), '—')).join('') || nada)}
     ${sec('inversiones', 'Inversiones', c.invPlat.map(p => li(esc(p.nombre) + ` <small>${p.ps.map(x => esc(x.ticker)).join(', ')}</small>`, money(p.total))).join('') || nada)}
@@ -1486,14 +1486,14 @@ function vConfigurar(v, c) {
   const vacioSec = { dinero: !cs.length, tarjetas: !S.tarjetas.length && !(S.debito || []).length, inversiones: !S.plataformas.length, metas: !S.metas.length }[k];
   $('#cfgSig', v)?.addEventListener('click', () => { S.setup.secciones[k] = vacioSec ? 'omitido' : 'hecho'; guardar(); ir(pasoActual()); });
   $('#cfgOmit', v)?.addEventListener('click', () => { S.setup.secciones[k] = vacioSec ? 'omitido' : 'hecho'; guardar(); ir(pasoActual()); });
-  $('#cfgFin', v)?.addEventListener('click', () => { S.setup.secciones.revision = 'hecho'; S.setup.completo = true; guardar(); UI.cfg = null; toast('¡Listo! Tu Centro Financiero está configurado'); location.hash = 'inicio'; });
+  $('#cfgFin', v)?.addEventListener('click', () => { S.setup.secciones.revision = 'hecho'; S.setup.completo = true; guardar(); UI.cfg = null; toast('¡Listo! Neto ya está configurado'); location.hash = 'inicio'; });
   $('#guiaOn', v)?.addEventListener('click', () => { S.setup.guia.activa = true; guardar(); render(); });
 }
 
 /* ---------- Inicio: bienvenida y primer patrimonio real ---------- */
 function vBienvenida(v) {
   const P = progreso(), n = nombreUsr();
-  v.innerHTML = `<section class="wel"><span class="wel-logo"></span><h2>¡Te damos la bienvenida${n ? ', ' + esc(n) : ''}!</h2><p class="wel-lead">Vamos a configurar tu Centro Financiero Personal.</p>
+  v.innerHTML = `<section class="wel"><span class="wel-logo"></span><h2>¡Te damos la bienvenida${n ? ', ' + esc(n) : ''}!</h2><p class="wel-lead">Vamos a configurar Neto.</p>
     <p>Antes de comenzar, necesitamos conocer cómo administrás tu dinero y qué plataformas utilizás. No hay datos de ejemplo: todo lo que veas lo vas a cargar vos.</p>
     <div class="wel-prog"><span>${P ? 'Configuración ' + Math.round(P * 100) + '% completa' : 'Configuración sin empezar'}</span>${progBar(P)}</div>
     <ol class="wel-list">${PASOS.map(([id, t], i) => `<li class="${secEst(id)}"><i>${secEst(id) === 'hecho' ? IC.ok : i + 1}</i><span><b>${t}</b><small>${{ dinero: 'Cuentas, billeteras y efectivo', tarjetas: 'Crédito y débito · opcional', inversiones: 'Plataformas y posiciones · opcional', metas: 'Objetivos · opcional', revision: 'Confirmás y empezás' }[id]}</small></span></li>`).join('')}</ol>
@@ -1725,7 +1725,7 @@ function fVincular(id, paso = 1, st = {}) {
     pie = `<button class="btn" type="button" id="vAtras">Atrás</button><button class="btn primary" type="button" id="vSig" disabled>Continuar</button>`;
   } else if (paso === 2 && id === 'bingx') {
     body = `<b class="vt">Creá una clave de solo lectura en BingX</b>
-      <ol class="vnum"><li>Entrá a BingX → <b>Perfil</b> → <b>Gestión de API</b>.</li><li>Tocá <b>Crear API</b> y ponele un nombre, por ejemplo «Centro Financiero».</li><li>En permisos dejá marcado <b>solo Lectura</b>.</li><li>Copiá la clave y el código secreto.</li></ol>
+      <ol class="vnum"><li>Entrá a BingX → <b>Perfil</b> → <b>Gestión de API</b>.</li><li>Tocá <b>Crear API</b> y ponele un nombre, por ejemplo «Neto».</li><li>En permisos dejá marcado <b>solo Lectura</b>.</li><li>Copiá la clave y el código secreto.</li></ol>
       <div class="vmock"><span class="vm-h">Permisos que tenés que dejar <em>(esquema)</em></span><div class="vm-perm ok">${IC.ok}<span>Lectura</span><b>Marcado</b></div><div class="vm-perm no">${IC.x}<span>Trading</span><b>Sin marcar</b></div><div class="vm-perm no">${IC.x}<span>Retiro</span><b>Sin marcar</b></div></div>`;
     pie = `<button class="btn" type="button" id="vAtras">Atrás</button><button class="btn primary" type="button" id="vSig">Ya la creé</button>`;
   } else if (paso === 3 && id === 'iol') {
@@ -1796,7 +1796,7 @@ function fPrecioManual(id) {
 /* ---------- Oportunidades: copiar para Claude ---------- */
 function notaCartera(op) {
   const c = calc(), L = [];
-  L.push(`# Mi cartera · Centro Financiero (exportada ${new Date().toLocaleDateString('es-AR')} ${hhmm()})`);
+  L.push(`# Mi cartera · Neto (exportada ${new Date().toLocaleDateString('es-AR')} ${hhmm()})`);
   if (op.pos) { L.push('', '## Posiciones');
     c.invPlat.forEach(p => { L.push(`### ${p.nombre}${p.vinc ? ' (vinculada)' : ''} · disponible ${money(p.cash)}`); p.ps.forEach(x => L.push(`- ${x.ticker} · ${x.clase} · ${nf0.format(x.cant)} u. · costo ${money(x.costo, x.moneda)} · precio ${money(x.precio, x.moneda)} (${x.precioFuente || 'manual'}, ${x.precioHora || 's/d'}) · valor ${money(x.cant * x.precio, x.moneda)}`)); }); }
   if (op.metas) { L.push('', '## Metas'); S.metas.forEach(m => L.push(`- ${m.nombre}: ${money(m.objetivo, m.moneda)}`)); }
@@ -2148,7 +2148,7 @@ function fConectarBingx(paso = 1) {
     pie = `<button class="btn" type="button" id="bxDemo">Ver simulación DEMO</button><button class="btn primary" type="button" id="bxSig">Cómo crear la clave</button>`;
   } else if (paso === 2) {
     body = `<b class="vt">En BingX (afuera de esta app)</b><ol class="vnum">
-      <li>Entrá a BingX y abrí tu <b>Perfil</b> → <b>Gestión de API</b>.</li><li>Tocá <b>Crear API</b>.</li><li>Ponele un nombre: <b>Centro Financiero Personal</b>.</li>
+      <li>Entrá a BingX y abrí tu <b>Perfil</b> → <b>Gestión de API</b>.</li><li>Tocá <b>Crear API</b>.</li><li>Ponele un nombre: <b>Neto (solo lectura)</b>.</li>
       <li>Dejá marcado <b>solo Lectura</b>.</li><li>Dejá <b>desmarcados</b> Trading, Transferencias y Retiros.</li>
       <li><b>Lista blanca de IP: dejala vacía.</b> La app consulta desde tu celular, que no tiene una IP fija. BingX informa que las claves de solo lectura no vencen aunque no tengan IP.</li>
       <li>Completá la verificación de seguridad que te pida BingX.</li><li>Guardá la <b>API Key</b> y la <b>Secret Key</b> en un lugar seguro (la secreta se muestra una sola vez).</li><li>Volvé a esta app para completar la conexión.</li></ol>

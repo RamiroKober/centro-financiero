@@ -1,6 +1,6 @@
 {
   "appId": "ar.centrofinanciero.app",
-  "appName": "Centro Financiero",
+  "appName": "Neto",
   "webDir": "www",
   "plugins": { "CapacitorHttp": { "enabled": true } }
 }

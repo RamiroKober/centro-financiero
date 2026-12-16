@@ -30,6 +30,8 @@ jobs:
           npm install
           npx cap add android
           npx cap sync android
+          # Identidad de la app: ícono, ícono adaptable y pantalla de arranque
+          cp -r res/. android/app/src/main/res/
           sed -i "s/versionCode [0-9]*/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"$(node -p "require('./package.json').version")\"/" android/app/build.gradle
       - name: Compilar
         working-directory: app/android
