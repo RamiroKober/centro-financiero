@@ -1807,15 +1807,15 @@ function notaCartera(op) {
 function fCopiarClaude() {
   const op = { pos: true, metas: true, fin: true };
   const draw = (s) => { $('#nota', s).textContent = notaCartera(op); };
-  hoja(cab('Copiar para Claude', 'Elegí qué incluir') + `<div class="vbody"><div class="cpk"><label class="chk"><input type="checkbox" data-o="pos" checked><span>Posiciones y precios</span></label><label class="chk"><input type="checkbox" data-o="metas" checked><span>Metas</span></label><label class="chk"><input type="checkbox" data-o="fin" checked><span>Resumen de Finanzas</span></label></div>
+  hoja(cab('Consultor de inversiones', 'Elegí qué datos incluir en la nota') + `<div class="vbody"><div class="cpk"><label class="chk"><input type="checkbox" data-o="pos" checked><span>Posiciones y precios</span></label><label class="chk"><input type="checkbox" data-o="metas" checked><span>Metas</span></label><label class="chk"><input type="checkbox" data-o="fin" checked><span>Resumen de Finanzas</span></label></div>
     <pre id="nota" class="nota"></pre><p class="muted small">Se copia como texto. No se descarga ni se guarda nada.</p></div>
-    <div class="actions vpie"><button class="btn" type="button" data-cerrar>Cancelar</button><button class="btn primary" type="button" id="cpGo">${IC.copiar || IC.ok} Copiar y abrir Claude</button></div>`, (s) => {
+    <div class="actions vpie"><button class="btn" type="button" data-cerrar>Cancelar</button><button class="btn primary" type="button" id="cpGo">${IC.copiar || IC.ok} Copiar nota</button></div>`, (s) => {
     draw(s); $$('[data-o]', s).forEach(i => i.addEventListener('change', () => { op[i.dataset.o] = i.checked; draw(s); }));
     $('#cpGo', s).addEventListener('click', () => { try { navigator.clipboard?.writeText(notaCartera(op))?.catch(() => {}); } catch (_) {} cerrarHoja(); toast('Nota copiada · pegala en Claude'); });
   });
 }
 function vOportPropio(v) {
-  v.innerHTML = `<section class="cia"><span class="cia-ic">${IC.oportunidades || IC.analisis}</span><div><b>Consultar mi cartera con IA</b><small>Copiá una nota con tu cartera y pegala en Claude para un análisis crítico.</small></div><button type="button" class="btn primary" id="cia">Copiar para Claude</button></section>
+  v.innerHTML = `<section class="cia"><span class="cia-ic">${IC.oportunidades || IC.analisis}</span><div><b>Consultor de inversiones</b><small>Analiza tu cartera, explica y fundamenta. No ejecuta operaciones: preparás una nota con tus datos y la pegás en Claude.</small></div><button type="button" class="btn primary" id="cia">Consultar</button></section>
   ${card(`<div class="estvac">${IC.info}<span><b>Diagnóstico de tu cartera</b><small>Concentración, monedas y metas, calculado con tus propios datos.</small></span></div>`)}`;
   $('#cia').addEventListener('click', fCopiarClaude);
 }
