@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Centro Financiero · Prueba de conexión con IOL</title>
+<style>
+  :root { --bg:#F3F5FA; --card:#fff; --ink:#16213A; --ink2:#5E6B85; --line:#E2E7F0; --acc:#4F3B9C; --pos:#1D7A50; --neg:#B3261E; --warn:#8A5A00; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:linear-gradient(130deg,#3E5FB8,#6B4FC2); color:#fff; padding:22px 18px 26px; }
+  header h1 { margin:0 0 4px; font-size:20px; } header p { margin:0; opacity:.85; font-size:14px; }
+  main { max-width:560px; margin:-14px auto 40px; padding:0 14px; display:grid; gap:12px; }
+  .card { background:var(--card); border-radius:16px; padding:16px; box-shadow:0 1px 3px rgba(20,30,60,.08); }
+  .card h2 { margin:0 0 8px; font-size:16px; }
+  .seg { display:flex; gap:10px; align-items:flex-start; font-size:14px; line-height:1.4; margin:6px 0; }
+  .seg b.i { flex:none; width:22px; height:22px; border-radius:50%; background:#EEEAFB; color:var(--acc); display:grid; place-items:center; font-size:12px; }
+  label { display:block; font-size:13px; font-weight:700; color:var(--ink2); margin:10px 0 4px; }
+  input { width:100%; font:inherit; font-size:16px; padding:12px; border:1px solid var(--line); border-radius:12px; background:#F7F9FC; color:var(--ink); }
+  button { font:inherit; font-weight:800; border:0; border-radius:12px; padding:13px 16px; cursor:pointer; }
+  .primary { background:#1F2A4A; color:#fff; width:100%; margin-top:14px; } .primary:disabled { opacity:.45; }
+  .sec { background:#EEF1F7; color:var(--ink); width:100%; margin-top:10px; }
+  .res { display:grid; gap:8px; }
+  .row { display:flex; gap:10px; align-items:flex-start; padding:10px 12px; border:1px solid var(--line); border-radius:12px; font-size:14px; }
+  .row .e { flex:none; width:22px; text-align:center; font-weight:900; }
+  .row.ok { border-color:#BFE3CF; background:#F1FAF5; } .row.ok .e { color:var(--pos); }
+  .row.no { border-color:#F1C6C2; background:#FDF3F2; } .row.no .e { color:var(--neg); }
+  .row.wait { color:var(--ink2); }
+  .row small { display:block; color:var(--ink2); margin-top:2px; }
+  .nota { font-size:12.5px; color:var(--ink2); margin:8px 0 0; }
+  .warn { background:#FFF4E0; color:#5C3D00; border-radius:12px; padding:10px 12px; font-size:13.5px; }
+  pre { white-space:pre-wrap; font-size:12px; background:#F3F5FA; border-radius:10px; padding:10px; margin:10px 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Prueba de conexión con IOL</h1>
+  <p>Centro Financiero Personal · página de prueba</p>
+</header>
+<main>
+  <section class="card">
+    <h2>Qué hace esta prueba</h2>
+    <div class="seg"><b class="i">1</b><span>Se conecta a IOL con tu usuario y contraseña, desde este celular.</span></div>
+    <div class="seg"><b class="i">2</b><span>Consulta, solo para leer, tu estado de cuenta, tu cartera, una cotización y la lista de fondos.</span></div>
+    <div class="seg"><b class="i">3</b><span>Mide cuánto dura la llave que da IOL y si se puede renovar sin la contraseña.</span></div>
+    <div class="seg"><b class="i">4</b><span>Te muestra un resumen sin datos privados para pegar en el chat.</span></div>
+    <p class="warn">Tu contraseña se envía <b>solo a api.invertironline.com</b>. Esta página no la guarda, no usa almacenamiento del navegador y no manda nada a ningún otro lugar. No compra, no vende y no mueve dinero.</p>
+  </section>
+
+  <section class="card">
+    <h2>Tus datos de IOL</h2>
+    <form id="f" autocomplete="off">
+      <label for="u">Usuario de IOL</label>
+      <input id="u" name="u" autocomplete="off" autocapitalize="none" spellcheck="false" required>
+      <label for="p">Contraseña de IOL</label>
+      <input id="p" name="p" type="password" autocomplete="off" required>
+      <button class="primary" id="go" type="submit">Probar conexión</button>
+    </form>
+  </section>
+
+  <section class="card" id="resCard" hidden>
+    <h2>Resultado</h2>
+    <div class="res" id="res"></div>
+    <button class="sec" id="copy" type="button" hidden>Copiar resumen para el chat</button>
+    <pre id="sum" hidden></pre>
+    <p class="nota">Al terminar, las llaves de IOL se borran de la memoria de esta página. Si cerrás la pestaña, no queda nada.</p>
+  </section>
+</main>
+<script>
+(() => {
+  const API = 'https://api.invertironline.com';
+  const $ = (s) => document.querySelector(s);
+  const res = $('#res'), out = [];
+  let tok = null, ref = null;
+
+  const fila = (est, titulo, detalle) => {
+    const d = document.createElement('div');
+    d.className = 'row ' + est;
+    d.innerHTML = `<span class="e">${est === 'ok' ? '✓' : est === 'no' ? '✕' : '…'}</span><span><b></b><small></small></span>`;
+    d.querySelector('b').textContent = titulo; d.querySelector('small').textContent = detalle || '';
+    res.appendChild(d); return d;
+  };
+  const marcar = (d, est, titulo, detalle) => {
+    d.className = 'row ' + est; d.querySelector('.e').textContent = est === 'ok' ? '✓' : '✕';
+    d.querySelector('b').textContent = titulo; d.querySelector('small').textContent = detalle || '';
+    out.push(`${est === 'ok' ? 'OK' : 'FALLA'} · ${titulo}${detalle ? ' · ' + detalle : ''}`);
+  };
+  const duracion = (seg) => {
+    if (!isFinite(seg) || seg <= 0) return 'sin dato';
+    const m = Math.round(seg / 60); if (m < 120) return m + ' minutos';
+    const h = Math.round(m / 60); if (h < 72) return h + ' horas';
+    return Math.round(h / 24) + ' días';
+  };
+  const hastaFecha = (s) => { const t = Date.parse(s); return isFinite(t) ? (t - Date.now()) / 1000 : NaN; };
+  const motivo = (e, r) => {
+    if (e) return e.name === 'TypeError' ? 'El navegador bloqueó la respuesta (IOL no acepta consultas desde páginas web, o no hay internet)' : String(e.message || e);
+    if (r.status === 400 || r.status === 401) return 'IOL respondió ' + r.status + ': usuario o contraseña incorrectos, o acceso no habilitado';
+    return 'IOL respondió ' + r.status;
+  };
+  async function pedir(ruta, opt) {
+    try { const r = await fetch(API + ruta, opt); let j = null; try { j = await r.json(); } catch (_) {} return { r, j }; }
+    catch (e) { return { e }; }
+  }
+  const get = (ruta) => pedir(ruta, { headers: { Authorization: 'Bearer ' + tok } });
+
+  $('#f').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const u = $('#u').value.trim(), p = $('#p').value;
+    $('#p').value = ''; $('#go').disabled = true; res.innerHTML = ''; out.length = 0;
+    $('#resCard').hidden = false; $('#copy').hidden = true; $('#sum').hidden = true;
+    out.push('Prueba IOL · ' + new Date().toLocaleString('es-AR') + ' · ' + (navigator.userAgent.includes('iPhone') ? 'iPhone' : navigator.userAgent.includes('Android') ? 'Android' : 'otro dispositivo'));
+
+    // 1. Conexión
+    let d = fila('wait', 'Conectando con IOL…');
+    const body = new URLSearchParams({ username: u, password: p, grant_type: 'password' });
+    let x = await pedir('/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+    if (x.e || !x.r.ok || !x.j || !x.j.access_token) { marcar(d, 'no', 'Conexión con IOL', motivo(x.e, x.r || {})); fin(); return; }
+    tok = x.j.access_token; ref = x.j.refresh_token || null;
+    marcar(d, 'ok', 'Conexión con IOL', 'IOL aceptó el usuario y la contraseña desde este celular');
+    const durA = x.j.expires_in || hastaFecha(x.j['.expires']), durR = hastaFecha(x.j['.refreshexpires']);
+    d = fila('wait', '…'); marcar(d, 'ok', 'Duración de las llaves', `acceso: ${duracion(durA)} · renovación: ${ref ? duracion(durR) : 'IOL no devolvió llave de renovación'}`);
+
+    // 2. Estado de cuenta
+    d = fila('wait', 'Leyendo estado de cuenta…');
+    x = await get('/api/v2/estadocuenta');
+    if (x.r && x.r.ok && x.j) marcar(d, 'ok', 'Estado de cuenta', `${(x.j.cuentas || []).length} cuentas leídas`);
+    else marcar(d, 'no', 'Estado de cuenta', motivo(x.e, x.r || {}));
+
+    // 3. Cartera
+    d = fila('wait', 'Leyendo cartera…');
+    x = await get('/api/v2/portafolio/argentina');
+    if (x.r && x.r.ok && x.j) { const a = x.j.activos || []; marcar(d, 'ok', 'Cartera', `${a.length} activos leídos`);
+      if (a.length) { const l = fila('ok', 'Tus activos (solo en tu pantalla)'); l.querySelector('small').textContent = a.slice(0, 12).map(z => `${z.titulo?.simbolo || '?'}: ${z.cantidad}`).join(' · '); } }
+    else marcar(d, 'no', 'Cartera', motivo(x.e, x.r || {}));
+
+    // 4. Cotización
+    d = fila('wait', 'Pidiendo una cotización…');
+    x = await get('/api/v2/bCBA/Titulos/GGAL/Cotizacion');
+    if (x.r && x.r.ok && x.j && x.j.ultimoPrecio != null) marcar(d, 'ok', 'Cotización', `GGAL: $ ${Number(x.j.ultimoPrecio).toLocaleString('es-AR')} (${x.j.fechaHora ? new Date(x.j.fechaHora).toLocaleString('es-AR') : 'sin hora'})`);
+    else marcar(d, 'no', 'Cotización', motivo(x.e, x.r || {}));
+
+    // 5. Fondos
+    d = fila('wait', 'Buscando fondos comunes…');
+    x = await get('/api/v2/Titulos/FCI');
+    if (x.r && x.r.ok && Array.isArray(x.j)) { const bz = x.j.filter(z => /balanz/i.test((z.descripcion || '') + ' ' + (z.administradora || '') + ' ' + (z.simbolo || '')));
+      marcar(d, 'ok', 'Fondos comunes', `${x.j.length} fondos en IOL · ${bz.length} de Balanz`); }
+    else marcar(d, 'no', 'Fondos comunes', motivo(x.e, x.r || {}));
+
+    // 6. Renovación sin contraseña
+    d = fila('wait', 'Probando renovar la llave sin contraseña…');
+    if (!ref) marcar(d, 'no', 'Renovación sin contraseña', 'IOL no devolvió llave de renovación');
+    else { x = await pedir('/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ refresh_token: ref, grant_type: 'refresh_token' }) });
+      if (x.r && x.r.ok && x.j && x.j.access_token) marcar(d, 'ok', 'Renovación sin contraseña', `funciona · nueva llave de renovación: ${duracion(hastaFecha(x.j['.refreshexpires']))}`);
+      else marcar(d, 'no', 'Renovación sin contraseña', motivo(x.e, x.r || {})); }
+    fin();
+  });
+
+  function fin() {
+    tok = null; ref = null; $('#go').disabled = false;
+    $('#sum').textContent = out.join('\n'); $('#copy').hidden = false;
+  }
+  $('#copy').addEventListener('click', async () => {
+    const t = $('#sum').textContent;
+    try { await navigator.clipboard.writeText(t); $('#copy').textContent = 'Copiado: pegalo en el chat'; }
+    catch (_) { $('#sum').hidden = false; $('#copy').textContent = 'Copiá el texto de abajo'; }
+  });
+})();
+</script>
+</body>
+</html>
