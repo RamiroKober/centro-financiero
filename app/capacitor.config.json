@@ -2,5 +2,10 @@
   "appId": "ar.centrofinanciero.app",
   "appName": "Neto",
   "webDir": "www",
-  "plugins": { "CapacitorHttp": { "enabled": true } }
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  },
+  "backgroundColor": "#141B3D"
 }
