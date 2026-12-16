@@ -36,7 +36,7 @@
 <body>
 <header>
   <h1>Prueba de conexión con IOL</h1>
-  <p>Centro Financiero Personal · página de prueba</p>
+  <p>Centro Financiero Personal · app de prueba para Android</p>
 </header>
 <main>
   <section class="card">
@@ -114,7 +114,7 @@
     // 1. Conexión
     let d = fila('wait', 'Conectando con IOL…');
     const body = new URLSearchParams({ username: u, password: p, grant_type: 'password' });
-    let x = await pedir('/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+    let x = await pedir('/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() });
     if (x.e) {
       // Diagnóstico: ¿IOL responde pero el navegador bloquea la lectura (CORS), o no hay conexión?
       // Se usan datos ficticios: tu usuario y contraseña NO se vuelven a enviar.
@@ -160,7 +160,7 @@
     // 6. Renovación sin contraseña
     d = fila('wait', 'Probando renovar la llave sin contraseña…');
     if (!ref) marcar(d, 'no', 'Renovación sin contraseña', 'IOL no devolvió llave de renovación');
-    else { x = await pedir('/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ refresh_token: ref, grant_type: 'refresh_token' }) });
+    else { x = await pedir('/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ refresh_token: ref, grant_type: 'refresh_token' }).toString() });
       if (x.r && x.r.ok && x.j && x.j.access_token) marcar(d, 'ok', 'Renovación sin contraseña', `funciona · nueva llave de renovación: ${duracion(hastaFecha(x.j['.refreshexpires']))}`);
       else marcar(d, 'no', 'Renovación sin contraseña', motivo(x.e, x.r || {})); }
     fin();

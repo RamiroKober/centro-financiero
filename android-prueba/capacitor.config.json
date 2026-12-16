@@ -1,0 +1,6 @@
+{
+  "appId": "ar.centrofinanciero.prueba",
+  "appName": "CF Prueba IOL",
+  "webDir": "www",
+  "plugins": { "CapacitorHttp": { "enabled": true } }
+}
