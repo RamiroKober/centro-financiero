@@ -31,7 +31,11 @@ jobs:
           npx cap add android
           npx cap sync android
           # Identidad de la app: ícono, ícono adaptable y pantalla de arranque
+          find android/app/src/main/res -name "splash.png" -delete
           cp -r res/. android/app/src/main/res/
+          ST=android/app/src/main/res/values/styles.xml
+          if grep -q 'parent="Theme.SplashScreen"' $ST; then sed -i 's|<item name="android:background">@drawable/splash</item>|&<item name="windowSplashScreenBackground">#141B3D</item>|' $ST; fi
+          grep -n "NoActionBarLaunch" -A3 $ST || true
           sed -i "s/versionCode [0-9]*/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"$(node -p "require('./package.json').version")\"/" android/app/build.gradle
       - name: Compilar
         working-directory: app/android

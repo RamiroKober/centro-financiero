@@ -811,7 +811,7 @@ function vAjustes(v) {
 function iniciar() {
   coachInit();
   const sp = $('#splash');
-  setTimeout(() => { sp.classList.add('fuera'); setTimeout(() => { sp.hidden = true; }, 350); if (sesion) { cargarDatos(); render(); } else acceso(); }, 900);
+  setTimeout(() => { if (sesion) { cargarDatos(); render(); } else acceso(); sp.classList.add('fuera'); setTimeout(() => { sp.hidden = true; }, 500); }, 1700);
 }
 
 /* ================= v4: helpers comunes ================= */
