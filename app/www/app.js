@@ -2280,7 +2280,7 @@ function fConectarBingx(paso = 1) {
   if (paso === 1) {
     body = `<div class="vhero">${badge('BX', '#1F7A6B')}<div><b>Conectar tu cuenta de BingX</b><small>Mediante una clave de API de solo lectura</small></div></div>
       <ul class="vlist"><li>${IC.ok}<span>Trae saldos, activos spot, inversión (earn), futuros, operaciones, depósitos y retiros.</span></li><li>${IC.ok}<span>Con permiso <b>solo de lectura</b>: la app no puede operar, transferir ni retirar.</span></li><li>${IC.ok}<span>La firma de cada consulta se hace en tu celular: la clave secreta no pasa por ningún servidor.</span></li></ul>
-      <div class="vaviso">${IC.alerta}<span>La conexión real todavía no está habilitada: primero la probamos con tu clave. Mientras tanto podés recorrer la <b>simulación DEMO</b>.</span></div>`;
+      <div class="cfg-why">${IC.info}<span>Primero se <b>prueba</b> la conexión con tu clave. Si sale todo bien, la <b>aprobás</b> y tus saldos entran a la cartera.</span></div>`;
     pie = `<button class="btn" type="button" id="bxDemo">Ver simulación DEMO</button><button class="btn primary" type="button" id="bxSig">Cómo crear la clave</button>`;
   } else if (paso === 2) {
     body = `<b class="vt">En BingX (afuera de esta app)</b><ol class="vnum">
