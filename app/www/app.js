@@ -1675,7 +1675,7 @@ function fFicha(id) {
   if (id === 'otra') return fPlataforma('otra');
   const p = platDe(id); if (!p) return;
   const acc = p.impl
-    ? `<button class="btn" type="button" id="fMan">${id === 'bingx' ? 'Cargar USDT a mano' : 'Cargar a mano'}</button><button class="btn primary" type="button" id="fVinc">${id === 'bingx' ? 'Conectar cuenta' : 'Vincular ' + p.n}</button>`
+    ? `<button class="btn" type="button" id="fMan">${id === 'bingx' ? 'Cargar USDT a mano' : 'Cargar a mano'}</button><button class="btn primary" type="button" id="fVinc">${id === 'bingx' ? (S.bxConn ? 'Ver conexión' : 'Conectar cuenta') : 'Vincular ' + p.n}</button>`
     : `${p.fci ? '<button class="btn" type="button" id="fFci">Agregar un fondo</button>' : ''}<button class="btn primary" type="button" id="fMan">Registrar una compra</button>`;
   const como = p.impl ? 'Se vincula con una guía paso a paso. También podés cargarla a mano.'
     : p.est === 'api' || p.est === 'habil' ? 'Tiene API oficial, pero la vinculación todavía no está construida en la app. Por ahora se carga a mano.'
@@ -1687,7 +1687,7 @@ function fFicha(id) {
     <div class="fi-sec"><h4>Qué verificamos</h4><ul class="vlist">${p.ver.map(t => `<li>${IC.ok}<span>${t}</span></li>`).join('')}</ul></div>
     <div class="cfg-why">${IC.info}<span><b>Cómo se incorpora:</b> ${como}</span></div></div>
     <div class="actions vpie">${acc}</div>`, (s) => {
-    $('#fVinc', s)?.addEventListener('click', () => id === 'iol' ? fVincularIOL() : id === 'bingx' ? fConectarBingx() : fVincular(id));
+    $('#fVinc', s)?.addEventListener('click', () => id === 'iol' ? fVincularIOL() : id === 'bingx' ? (S.bxConn ? fBingxConectado() : fConectarBingx()) : fVincular(id));
     $('#fFci', s)?.addEventListener('click', () => fFondo(p.n));
     $('#fMan', s)?.addEventListener('click', () => id === 'bingx' ? fUsdtEstimado() : compraManual(id));
   });
@@ -1980,9 +1980,10 @@ function vInversionesPropio(v, c) {
   const val = S.posiciones.reduce((s, p) => s + vArs(p), 0), cost = S.posiciones.reduce((s, p) => s + cArs(p), 0), res = val - cost;
   const iolP = S.plataformas.find(p => p.tipoCat === 'iol' && p.vinc), AV = avisosUI(alertas(c).filter(a => a.uni === 'inv'), 'inv');
   const viejo = !S.iolTs || Date.now() - S.iolTs > 24 * 3600e3;
-  const chip = (p) => p.vinc ? `<i class="nv nv-v">Vinculada</i>` : p.ps.length && p.ps.every(x => x.clase === 'FCI') ? '<i class="nv nv-p">Precios públicos</i>' : p.ps.some(x => x.clase === 'FCI') ? '<i class="nv nv-m">Manual + fondos automáticos</i>' : '<i class="nv nv-m">Carga manual</i>';
+  const chip = (p) => p.vinc || (p.tipoCat === 'bingx' && S.bxConn) ? `<i class="nv nv-v">${p.tipoCat === 'bingx' && S.bxConn && !S.bxConn.guardada ? 'Importada' : 'Vinculada'}</i>` : p.ps.length && p.ps.every(x => x.clase === 'FCI') ? '<i class="nv nv-p">Precios públicos</i>' : p.ps.some(x => x.clase === 'FCI') ? '<i class="nv nv-m">Manual + fondos automáticos</i>' : '<i class="nv nv-m">Carga manual</i>';
   const pf = (v, m) => (m === 'USD' ? 'US$ ' : '$ ') + v.toLocaleString('es-AR', { maximumFractionDigits: v < 1000 ? 4 : 0, minimumFractionDigits: v < 1000 && v % 1 ? 2 : 0 });
   const fila = (x) => { const r = vArs(x) - cArs(x), pc = x.cant ? x.costo / x.cant : 0, nm = x.clase === 'FCI' ? x.nombre : x.ticker, man = !(iolP && x.plat === iolP.id) && x.clase !== 'FCI';
+    if (x.bxCuenta) { const g = vArs(x) - cArs(x); return `<div class="row ipos">${badge('₮', '#1F7A6B', 'sm')}<span class="rt"><b>${esc(BX_CUENTAS[x.bxCuenta] || x.nombre)}<em class="cl">USDT</em></b><small>${usd(x.cant)} USDT · desde la conexión ${usd(x.costo)} USDT</small><small class="src">Dato de ${esc(x.precioHora || 'BingX')}</small></span><span class="rv"><b>${money(vArs(x))}</b><small class="${g >= 0 ? "st-ok" : "st-neg"}">${g >= 0 ? '+' : ''}${money(g)}</small></span></div>`; }
     if (x.rinde) { const g = x.cant - x.rinde.base; return `<div class="row ipos">${badge('₮', COL_PLAT[x.plat] || '#1F7A6B', 'sm')}<span class="rt"><b>${esc(x.nombre)}<em class="cl">estimado</em></b><small>capital ${usd(x.rinde.base)} USDT · tasa ${x.rinde.apr}% anual · desde ${x.rinde.desde.split('-').reverse().join('/')}</small><small class="src">Hoy ${usd(x.cant, 4)} USDT · rendimiento estimado +${usd(g, 4)} USDT</small></span><span class="rv"><b>${money(vArs(x))}</b><small class="st-ok">+${money(vArs(x) - cArs(x))}</small></span></div>`; }
     return `<div class="row ipos" ${man ? `data-pman="${x.id}" role="button" tabindex="0"` : ''}>${badge(x.clase === 'FCI' ? 'FCI' : x.ticker.slice(0, 4), COL_PLAT[x.plat] || '#8068C7', 'sm')}<span class="rt"><b>${esc(nm)}<em class="cl">${esc(x.clase)}</em></b><small>${nfq.format(x.cant)} ${x.clase === 'FCI' ? 'cuotapartes' : 'u.'} · compra ${pf(pc, x.moneda)} · hoy <span class="pnow ${UI.flash ? 'flash' : ''}">${pf(x.precio || 0, x.moneda)}</span></small><small class="src">Precio: ${x.precioFuente || 'manual'}${x.precioHora ? ' · ' + x.precioHora : ''}</small></span><span class="rv"><b>${money(vArs(x))}</b><small class="${r >= 0 ? 'st-ok' : 'neg'}">${r >= 0 ? '+' : ''}${money(r)} (${pct(cArs(x) ? r / cArs(x) : 0, 1, true)})</small></span></div>`; };
   const barra = iolP ? `<button type="button" class="nstrip ${viejo ? 'w' : 'ok'} iolbar" id="iolAct">${IC.reloj}<span>${S.iolHora ? 'Precios de IOL: ' + S.iolHora + ' · ' + hace(S.iolTs) : 'Precios de IOL sin actualizar'}</span><b class="iolgo">${iolActiva() ? 'Actualizar' : 'Actualizar con IOL'}</b></button>` : AV.strip;
@@ -2001,7 +2002,7 @@ function vInversionesPropio(v, c) {
 }
 
 /* ---------- actualización automática al abrir y al volver a la app ---------- */
-function refrescarFuentes() { if (!S) return; acumularRendimientos(); actualizarDolar(); actualizarFondos(); actualizarCripto(); }
+function refrescarFuentes() { if (!S) return; acumularRendimientos(); actualizarDolar(); actualizarFondos(); actualizarCripto(); if (S.bxConn && S.bxConn.guardada && Date.now() - (S.bxConn.ultima || 0) > 15 * 60e3) bxActualizar(true); }
 setInterval(() => { if (document.visibilityState === 'visible' && S) { acumularRendimientos(); actualizarCripto(); actualizarDolar(); } }, 5 * 60e3);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refrescarFuentes(); });
 
@@ -2132,7 +2133,7 @@ async function bxPrueba(clave, secreto, pinta) {
   }
   const paso = async (t, fn) => { try { add(true, t, await fn()); } catch (e) { add(false, t, e.message + (e.crudo ? ' · respuesta: ' + e.crudo : '')); } };
   await paso('Resumen por cuenta', async () => { const d = await bxGet(clave, secreto, BX.rutas.todo); const c = (d || []).filter(z => Number(z.usdtBalance) > 0);
-    L.cuentas = c.map(z => ({ n: BX_CUENTAS[z.accountType] || z.accountType, v: Number(z.usdtBalance) })); return c.length ? `${c.length} cuenta${c.length > 1 ? 's' : ''} con saldo` : 'sin saldos'; });
+    L.cuentas = c.map(z => ({ t: z.accountType, n: BX_CUENTAS[z.accountType] || z.accountType, v: Number(z.usdtBalance) })); return c.length ? `${c.length} cuenta${c.length > 1 ? 's' : ''} con saldo` : 'sin saldos'; });
   await paso('Billetera de fondos', async () => { const d = await bxGet(clave, secreto, '/openApi/fund/v1/account/balance'); const n = ((d && d.assets) || []).filter(z => Number(z.free) + Number(z.locked) > 0).length; return `${n} moneda${n === 1 ? '' : 's'} con saldo`; });
   await paso('Spot', async () => { const d = await bxGet(clave, secreto, BX.rutas.spot); const n = ((d && d.balances) || []).filter(z => Number(z.free) + Number(z.locked) > 0).length; return `${n} moneda${n === 1 ? '' : 's'} con saldo`; });
   await paso('Futuros', async () => { const d = await bxGet(clave, secreto, BX.rutas.futBalance); return Array.isArray(d) ? `${d.length} saldo${d.length === 1 ? '' : 's'} leído${d.length === 1 ? '' : 's'}` : 'saldo leído'; });
@@ -2142,6 +2143,85 @@ async function bxPrueba(clave, secreto, pinta) {
 function bxReporte(L, conMontos) {
   const t = `Prueba BingX · ${new Date().toLocaleString('es-AR')} · Android\n` + L.map(z => `${z.ok ? 'OK' : 'ERROR'} · ${z.t}${z.d ? ' · ' + z.d : ''}`).join('\n');
   return t + ((L.cuentas || []).length ? '\nCuentas: ' + L.cuentas.map(c => conMontos ? `${c.n} ${usd(c.v)} USDT` : c.n).join(' · ') : '');
+}
+
+
+/* ---------- BingX: conexión aprobada (claves cifradas en el celular, importación y actualización) ---------- */
+const bxB64 = (u) => btoa(String.fromCharCode(...new Uint8Array(u))), ub64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+function bxDB() { return new Promise((ok, mal) => { const r = indexedDB.open('neto', 1); r.onupgradeneeded = () => r.result.createObjectStore('k'); r.onsuccess = () => ok(r.result); r.onerror = () => mal(r.error); }); }
+async function bxLlave(crear) { // llave AES no exportable: vive en el almacén seguro del navegador del celular y no se puede leer ni copiar
+  const db = await bxDB(), id = 'bx:' + sesion.email;
+  let k = await new Promise((ok) => { const g = db.transaction('k').objectStore('k').get(id); g.onsuccess = () => ok(g.result); g.onerror = () => ok(null); });
+  if (!k && crear) { k = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); await new Promise((ok) => { const t = db.transaction('k', 'readwrite'); t.objectStore('k').put(k, id); t.oncomplete = ok; t.onerror = ok; }); }
+  return k;
+}
+async function bxBorrarLlave() { try { const db = await bxDB(); db.transaction('k', 'readwrite').objectStore('k').delete('bx:' + sesion.email); } catch (_) {} }
+async function bxGuardarClaves(k, s) {
+  const llave = await bxLlave(true), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, llave, new TextEncoder().encode(JSON.stringify({ k, s })));
+  S.bxConn = { ...(S.bxConn || {}), iv: bxB64(iv), ct: bxB64(ct), guardada: true };
+}
+async function bxLeerClaves() {
+  const c = S.bxConn; if (!c || !c.ct) return null; const llave = await bxLlave(false); if (!llave) return null;
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ub64(c.iv) }, llave, ub64(c.ct)); return JSON.parse(new TextDecoder().decode(pt));
+}
+function bxPlat() {
+  let p = S.plataformas.find(y => y.tipoCat === 'bingx');
+  if (!p) { p = { id: 'pl' + uid(), nombre: 'BingX', sigla: 'BX', moneda: 'USD', tipoCat: 'bingx' }; S.plataformas.push(p); COL_PLAT[p.id] = '#1F7A6B'; S.cuentas.push({ id: 'cash-' + p.id, nombre: 'Disponible en BingX', plataforma: p.id, moneda: 'USD', saldo: 0 }); }
+  return p;
+}
+function bxImportar(cuentas, primera) {
+  const p = bxPlat(), ahora = Date.now(), vistas = new Set();
+  if (primera) S.posiciones = S.posiciones.filter(z => !(z.plat === p.id && z.rinde)); // reemplaza el USDT estimado a mano
+  cuentas.forEach(c => { vistas.add(c.t);
+    let z = S.posiciones.find(y => y.plat === p.id && y.bxCuenta === c.t);
+    if (!z) { z = { id: 'ps' + uid(), plat: p.id, ticker: 'USDT', nombre: `${c.n} · BingX`, clase: 'Cripto', expo: 'Dólar', moneda: 'USD', cant: c.v, precio: 1, costo: c.v, origen: 'bingx', bxCuenta: c.t }; S.posiciones.push(z); }
+    z.cant = c.v; z.precio = 1; z.precioFuente = 'BingX'; z.precioHora = `BingX · ${hm(ahora)}`; });
+  S.posiciones = S.posiciones.filter(y => !(y.plat === p.id && y.bxCuenta && !vistas.has(y.bxCuenta)));
+  S.bxConn = { ...(S.bxConn || {}), ultima: ahora, error: '' }; guardar();
+}
+let bxEnCurso = false;
+async function bxActualizar(silencio) {
+  if (!S || !S.bxConn || !S.bxConn.guardada || bxEnCurso || !window.Capacitor) return; bxEnCurso = true;
+  try { const cl = await bxLeerClaves(); if (!cl) throw new Error('No se encontró la clave guardada en este celular. Volvé a conectar BingX.');
+    if (!bxDesfase) await bxHora().catch(() => {});
+    const d = await bxGet(cl.k, cl.s, BX.rutas.todo);
+    bxImportar((d || []).filter(z => Number(z.usdtBalance) > 0).map(z => ({ t: z.accountType, n: BX_CUENTAS[z.accountType] || z.accountType, v: Number(z.usdtBalance) })), false);
+    if (!silencio) toast('BingX actualizado'); render();
+  } catch (e) { S.bxConn.error = e.message; guardar(); if (!silencio) toast('No se pudo actualizar BingX'); }
+  finally { bxEnCurso = false; }
+}
+function fAprobarBingx(L, k, s) {
+  const tot = (L.cuentas || []).reduce((a, c) => a + c.v, 0), hayManual = S.posiciones.some(z => z.rinde && (S.plataformas.find(y => y.id === z.plat) || {}).tipoCat === 'bingx');
+  hoja(cab('BingX', 'Aprobar la conexión') + `<div class="vbody">
+    <b class="vt">Esto se agrega a tu cartera</b>
+    <div class="bxp-c">${(L.cuentas || []).map(c => `<div><span>${esc(c.n)}</span><b>${usd(c.v)} USDT</b></div>`).join('')}<div><span><b>Total</b></span><b>${usd(tot)} USDT</b></div></div>
+    <ul class="vlist">${hayManual ? `<li>${IC.ok}<span>Reemplaza el USDT que cargaste a mano con rendimiento estimado: desde ahora el dato viene de BingX.</span></li>` : ''}
+      <li>${IC.info}<span>BingX informa el saldo de cada cuenta en USDT, no a qué precio compraste. El rendimiento en la app se mide <b>desde hoy</b>.</span></li></ul>
+    <b class="vt">¿Cómo querés actualizarlo?</b>
+    <ul class="vlist cand"><li>${IC.candado}<span><b>Actualizar solo:</b> la clave queda guardada en este celular, <b>cifrada</b> con una llave que no se puede leer ni copiar. Se actualiza cada vez que abrís la app. Podés desconectarla cuando quieras.</span></li>
+      <li>${IC.candado}<span><b>Solo esta vez:</b> la clave no se guarda. Para actualizar, repetís la conexión.</span></li></ul></div>
+    <div class="actions vpie"><button class="btn" type="button" id="bxUna">Solo esta vez</button><button class="btn primary" type="button" id="bxSola">Actualizar solo</button></div>`, (sh) => {
+    const fin = async (guardarla) => {
+      try { if (guardarla) await bxGuardarClaves(k, s); else S.bxConn = { ...(S.bxConn || {}), guardada: false, ct: null, iv: null };
+        bxImportar(L.cuentas || [], true); cerrarHoja(); location.hash = 'inversiones'; render();
+        toast(guardarla ? 'BingX conectado · se actualiza solo' : 'Saldos de BingX importados');
+      } catch (e) { toast('No se pudo completar: ' + e.message); }
+    };
+    $('#bxSola', sh).addEventListener('click', () => fin(true)); $('#bxUna', sh).addEventListener('click', () => fin(false));
+  });
+}
+function fBingxConectado() {
+  const c = S.bxConn || {};
+  hoja(cab('BingX', 'Conexión de solo lectura') + `<div class="vbody">
+    <div class="vhero">${badge('BX', '#1F7A6B')}<div><b>BingX conectado</b><small>${c.guardada ? 'Se actualiza solo al abrir la app' : 'Importado una vez · la clave no se guardó'}</small></div></div>
+    <ul class="vlist"><li>${IC.ok}<span>Última actualización: ${c.ultima ? esc(new Date(c.ultima).toLocaleString('es-AR', { hour12: false })) : '—'}</span></li>
+    ${c.error ? `<li>${IC.alerta}<span>Último intento falló: ${esc(c.error)}</span></li>` : ''}</ul></div>
+    <div class="actions vpie"><button class="btn" type="button" id="bxDesc">Desconectar</button>${c.guardada ? '<button class="btn primary" type="button" id="bxAct">Actualizar ahora</button>' : '<button class="btn primary" type="button" id="bxRe">Volver a conectar</button>'}</div>`, (sh) => {
+    $('#bxAct', sh)?.addEventListener('click', async () => { cerrarHoja(); await bxActualizar(false); });
+    $('#bxRe', sh)?.addEventListener('click', () => fConectarBingx(3));
+    $('#bxDesc', sh).addEventListener('click', async () => { await bxBorrarLlave(); S.posiciones.forEach(z => { if (z.bxCuenta) { z.origen = 'manual'; z.precioHora = 'último dato de BingX'; } }); S.bxConn = null; guardar(); cerrarHoja(); render(); toast('BingX desconectado · la clave se borró del celular'); });
+  });
 }
 
 /* ---------- BingX: datos DEMO (ficticios) ---------- */
@@ -2228,8 +2308,12 @@ function fConectarBingx(paso = 1) {
       bt.disabled = true; bt.textContent = 'Probando…';
       const pinta = (L) => { res.innerHTML = `<div class="bxprueba">${L.map(z => `<div class="bxp ${z.ok ? 'ok' : 'no'}">${z.ok ? IC.ok : IC.x}<span><b>${esc(z.t)}</b><small>${esc(z.d)}</small></span></div>`).join('')}${(L.cuentas || []).length ? `<div class="bxp-c">${L.cuentas.map(c => `<div><span>${esc(c.n)}</span><b>${usd(c.v)} USDT</b></div>`).join('')}</div>` : ''}</div>`; };
       const L = await bxPrueba(k, sc, pinta); pinta(L);
-      bt.disabled = false; bt.textContent = 'Copiar resultado';
-      bt.onclick = (e2) => { e2.stopImmediatePropagation(); navigator.clipboard.writeText(bxReporte(L, false)).then(() => toast('Resultado copiado, sin montos')).catch(() => toast('No se pudo copiar')); };
+      const okClave = !L.some(z => !z.ok && (z.t === 'Clave y firma' || z.t === 'Permisos' || z.t === 'Conexión con BingX')), okSaldos = L.some(z => z.ok && z.t === 'Resumen por cuenta');
+      const pie = $('.vpie', s);
+      pie.innerHTML = `<button class="btn" type="button" id="bxCopiar">Copiar resultado</button>${okClave && okSaldos ? '<button class="btn primary" type="button" id="bxAprobar">Aprobar y conectar</button>' : '<button class="btn primary" type="button" id="bxOtra">Probar de nuevo</button>'}`;
+      $('#bxCopiar', s).addEventListener('click', () => navigator.clipboard.writeText(bxReporte(L, false)).then(() => toast('Resultado copiado, sin montos')).catch(() => toast('No se pudo copiar')));
+      $('#bxAprobar', s)?.addEventListener('click', () => fAprobarBingx(L, k, sc));
+      $('#bxOtra', s)?.addEventListener('click', () => fConectarBingx(3));
     }, { once: true });
   });
   $('#sheet').dataset.guia = 'bingx-' + paso;
