@@ -1,7 +1,6 @@
 name: App Android
+# Solo se compila y publica a mano, cuando hay una actualización real para el usuario.
 on:
-  push:
-    paths: ['app/**', '.github/workflows/app-android.yml']
   workflow_dispatch:
 permissions:
   contents: write
