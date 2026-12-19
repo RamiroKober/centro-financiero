@@ -37,6 +37,18 @@ small.warn,span.warn{color:var(--warn)}
 .rs-next{gap:12px}.rs-next>span{min-width:0}.rs-next>span small{display:block}.rs-next>b{text-align:right;white-space:nowrap;flex:none}.rs-next>b small{display:block;font-size:14px;color:inherit}
 .row .plats{display:flex;gap:4px;flex-wrap:nowrap}
 .tk-sug{display:flex;flex-direction:column;gap:6px;margin:-4px 0 10px}.tk-sug:empty{display:none}.tk-op{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);color:inherit;font:inherit}.tk-op b{font-size:14px}.tk-op span{font-size:12.5px;color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tk-op em{font-style:normal;font-size:11px;font-weight:800;color:var(--inv)}.tk-ok{margin:-4px 0 10px;padding:9px 12px;border-radius:12px;background:light-dark(#E9F7EF,#1E3A2E);font-size:13px}.tk-ok[hidden]{display:none}
+.cfgp{padding:12px 2px;border-top:1px solid var(--line)}.cfgp:first-child{border-top:0}.cfgp-h{display:flex;align-items:center;gap:12px}.cfgp-n{flex:1;min-width:0}.cfgp-n b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cfgp-n small{display:block;font-size:12px;color:var(--ink2);margin-top:2px}
+.cfgp-v{flex:none;display:flex;flex-direction:column;align-items:flex-end;text-align:right;line-height:1.25;max-width:55%}.cfgp-v b{font-size:17px;white-space:nowrap}.cfgp-v small{font-size:12px;white-space:nowrap;color:var(--ink2)}
+.cfgp-f{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:8px 0 0 50px;flex-wrap:wrap}.cfgp-f small{color:var(--ink2);font-size:12px;min-width:0;flex:1 1 140px}.btn.xs{padding:5px 12px;font-size:12.5px;min-height:0;border-radius:10px;flex:none;display:inline-flex;align-items:center;gap:4px}.btn.xs svg{width:14px;height:14px}
+.seg>*{flex:none;white-space:nowrap}
+/* 0.3.9: nada se superpone, aun con letra grande */
+.row .rt{min-width:0!important}.row .rt b{overflow-wrap:anywhere}.row .rv{max-width:55vw!important;white-space:normal!important}.row .rv b{white-space:nowrap}
+.row:has(> .btn){grid-template-columns:auto minmax(0,1fr) auto}.row:has(> .btn)>.btn{grid-column:2/-1;justify-self:end}
+.row:not(:has(> .sig,> .ri,> .sq,> .ic,> svg)):has(> .btn){grid-template-columns:minmax(0,1fr) auto}.row:not(:has(> .sig,> .ri,> .sq,> .ic,> svg)):has(> .btn)>.btn{grid-column:1/-1}
+.stepper .st{min-width:0}.stepper .st span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px}
+.guia-in{display:flex;margin:4px auto 16px;gap:6px;align-items:center}
+.tkn{font-size:15px}
+@media (max-width:380px){.ipos>.sig{display:none}.ipos{grid-template-columns:minmax(0,1fr) auto auto!important}.ip-body{padding:0 10px 10px}.icat>.list{padding:0 10px}.icat>summary{padding:10px}}
 </style>
 <style>
 /* VOICE: app fintech de uso diario: liviana, directa, sin adornos.
