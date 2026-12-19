@@ -42,12 +42,26 @@ const nombreDe = (id) => { const c = cuenta(id); if (c) return c.plataforma ? pl
 const valorPos = (p) => p.cant * p.precio;
 const vArs = (p) => toArs(valorPos(p), p.moneda), cArs = (p) => toArs(p.costo, p.moneda);
 
+const deudaTxt = (r) => r.deudaUsd > 0.004 ? (r.deuda > 0.004 ? money(r.deuda) + ' + ' : '') + money(r.deudaUsd, 'USD') : money(r.deuda);
+const usdTxt = (v) => v > 0.004 ? ' + ' + money(v, 'USD') : '';
+/* tecla de coma decimal: algunos teclados numéricos de Android no la traen */
+(function teclaComa() {
+  const k = document.createElement('button'); k.type = 'button'; k.id = 'kbComa'; k.hidden = true; k.textContent = ', decimal'; k.setAttribute('aria-label', 'Escribir coma decimal');
+  document.addEventListener('DOMContentLoaded', () => document.body.appendChild(k)); if (document.body) document.body.appendChild(k);
+  let campo = null;
+  document.addEventListener('focusin', (e) => { const t = e.target; if (t.matches && t.matches('input[inputmode=decimal]')) { campo = t; k.hidden = false; } });
+  document.addEventListener('focusout', (e) => { if (e.target === campo) setTimeout(() => { if (document.activeElement !== campo) { k.hidden = true; campo = null; } }, 120); });
+  k.addEventListener('pointerdown', (e) => { e.preventDefault(); if (!campo || campo.value.includes(',')) return; const s = campo.selectionStart ?? campo.value.length, v = campo.value;
+    campo.value = v.slice(0, s) + (s === 0 ? '0,' : ',') + v.slice(campo.selectionEnd ?? s); const p = s + (s === 0 ? 2 : 1); campo.setSelectionRange(p, p); campo.dispatchEvent(new Event('input', { bubbles: true })); });
+})();
 /* ================= motor de la simulación ================= */
 function resumenTarjeta(t) {
-  const r = t.resumen; const saldoRes = r ? Math.max(0, r.total - r.pagado) : 0;
-  const estado = !r ? 'sin resumen' : r.pagado >= r.total - 0.004 ? 'pagado' : r.pagado > 0 ? 'parcial' : 'pendiente';
+  const r = t.resumen; const saldoRes = r ? Math.max(0, r.total - r.pagado) : 0, saldoResUsd = r ? Math.max(0, (r.totalUsd || 0) - (r.pagadoUsd || 0)) : 0;
+  const pend = saldoRes + saldoResUsd * (S.mep || 0), tot = r ? r.total + (r.totalUsd || 0) * (S.mep || 0) : 0;
+  const estado = !r ? 'sin resumen' : pend <= 0.004 ? 'pagado' : pend < tot - 0.004 ? 'parcial' : 'pendiente';
   const cerro = t.cierre <= S.hoy; // ya cerró el período en curso y falta cargar su resumen
-  return { saldoRes, estado, deuda: saldoRes + t.abierto, faltaCargar: cerro, venceEn: r ? dias(r.vence) : null };
+  const deudaUsd = saldoResUsd + (t.abiertoUsd || 0);
+  return { saldoRes, saldoResUsd, estado, deuda: saldoRes + t.abierto, deudaUsd, deudaTotal: saldoRes + t.abierto + toArs(deudaUsd, 'USD'), faltaCargar: cerro, venceEn: r ? dias(r.vence) : null };
 }
 function statsMes(mes) {
   const ms = S.movs.filter(m => m.fecha.startsWith(mes));
@@ -75,7 +89,7 @@ function calc() {
   });
   const invertido = invPlat.reduce((s, p) => s + p.total, 0);
   const creditos = S.prestamos.filter(p => p.sentido === 'dado').reduce((s, p) => s + toArs(p.saldo, p.moneda), 0);
-  const deudaTarj = S.tarjetas.reduce((s, t) => s + resumenTarjeta(t).deuda, 0);
+  const deudaTarj = S.tarjetas.reduce((s, t) => s + resumenTarjeta(t).deudaTotal, 0);
   const deudaPrest = S.prestamos.filter(p => p.sentido === 'recibido').reduce((s, p) => s + toArs(p.saldo, p.moneda), 0);
   const deudas = deudaTarj + deudaPrest;
   const mes = S.hoy.slice(0, 7), sm = statsMes(mes);
@@ -104,7 +118,7 @@ function alertas(c) {
   for (const t of S.tarjetas) {
     const r = resumenTarjeta(t);
     if (P.tarjeta.app && t.resumen && r.estado !== 'pagado' && r.venceEn != null && r.venceEn <= P.tarjeta.dias) al.push({ niv: r.venceEn <= 2 ? 'r' : 'w', ic: 'tarjeta', uni: 'fin', t: `${t.nombre}: vence ${r.venceEn <= 0 ? 'hoy' : 'en ' + r.venceEn + ' días'}`, s: `A pagar ${money(r.saldoRes)} · mínimo ${money(Math.max(0, t.resumen.minimo - t.resumen.pagado))} · ${fd(t.resumen.vence)}`, href: 'tarjetas' });
-    if (P.resumen.app && r.faltaCargar) al.push({ niv: 'w', ic: 'doc', t: `Cargá el resumen de ${t.nombre}`, s: `El período cerró el ${fd(t.cierre)}. Consumos registrados: ${money(t.abierto)}`, href: 'tarjetas', uni: 'fin' });
+    if (P.resumen.app && r.faltaCargar) al.push({ niv: 'w', ic: 'doc', t: `Cargá el resumen de ${t.nombre}`, s: `El período cerró el ${fd(t.cierre)}. Consumos registrados: ${money(t.abierto)}${usdTxt(t.abiertoUsd || 0)}`, href: 'tarjetas', uni: 'fin' });
   }
   for (const p of S.prestamos) if (P.prestamo.app && p.saldo > 0 && dias(p.vence) <= P.prestamo.dias) al.push({ uni: 'fin', niv: 'w', ic: 'prestamo', t: `Préstamo con ${p.persona}: vence ${fd(p.vence)}`, s: money(p.saldo, p.moneda), href: 'prestamos' });
   if (P.meta.app) for (const m of S.metas) if (m.estado === 'activa' && avanceMeta(m).pct >= 0.9999) al.push({ uni: 'home', niv: 'ok', ic: 'meta', t: `Meta alcanzada: ${m.nombre}`, s: 'Cuando la uses, marcala como realizada', href: 'metas' });
@@ -315,7 +329,7 @@ function vFinanzas(v, c) {
   <div class="quick">${[['gasto', 'Gasto', 'gasto'], ['ingreso', 'Ingreso', 'ingreso'], ['transferencia', 'Transferir', 'transferir']].map(([k, t, i]) => `<button type="button" class="chipb" data-acc="${k}">${IC[i]}${t}</button>`).join('')}</div>
   ${card(`<h2>Dónde está tu dinero</h2><div class="ents">${ents}</div>`)}
   ${card(`<div class="ch"><h2>Tarjetas de crédito</h2><a class="link" href="#tarjetas">Administrar ${IC.flecha}</a></div><div class="list">${S.tarjetas.map(t => { const r = resumenTarjeta(t);
-    return `<a class="row" href="#tarjetas">${badge(SIG_RED[t.red] || 'TC', COL_RED[t.red] || '#668CD0', 'sm')}<span class="rt"><b>${esc(t.nombre)} · ${esc(t.emisor)}</b><small>${t.resumen ? 'Vence ' + fd(t.resumen.vence) + ' · ' + r.estado : 'Falta cargar el resumen'}</small></span><span class="rv"><b>${money(r.deuda)}</b><small>deuda total</small></span>${IC.flecha}</a>`; }).join('')}</div>`)}
+    return `<a class="row" href="#tarjetas">${badge(SIG_RED[t.red] || 'TC', COL_RED[t.red] || '#668CD0', 'sm')}<span class="rt"><b>${esc(t.nombre)} · ${esc(t.emisor)}</b><small>${t.resumen ? 'Vence ' + fd(t.resumen.vence) + ' · ' + r.estado : 'Falta cargar el resumen'}</small></span><span class="rv"><b>${deudaTxt(r)}</b><small>deuda total</small></span>${IC.flecha}</a>`; }).join('')}</div>`)}
   ${card(`<div class="list">${fila('prestamos', IC.prestamo, 'Créditos y deudas por préstamos', S.prestamos.filter(p => p.saldo > 0).length + ' abiertos', money(c.creditos - c.deudaPrest, 'ARS', true), 'saldo neto')}
     <a class="row" href="#inversiones"><span class="ri v">${IC.inversiones}</span><span class="rt"><b>Plataformas de inversión</b><small>Balanz, IOL y BingX se gestionan en Inversiones</small></span><span class="plats">${S.plataformas.map(p => badge(p.sigla, COL_PLAT[p.id], 'xs')).join('')}</span>${IC.flecha}</a></div>`)}
   ${card(`<h2>Movimientos recientes</h2><div class="list">${rec.map(movFila).join('')}</div>${verTodos('movimientos')}`)}`;
@@ -332,25 +346,25 @@ function vEntidad(v, id) {
 function vTarjetas(v) {
   v.innerHTML = `<div class="quick"><button class="chipb" type="button" data-acc="pagotarjeta">${IC.tarjeta}Pagar tarjeta</button><button class="chipb" type="button" data-acc="nuevatarjeta">${IC.plus}Agregar tarjeta</button></div>
   ${S.tarjetas.map(t => { const r = resumenTarjeta(t), R = t.resumen;
-    return card(`<div class="tj-head">${badge(SIG_RED[t.red] || 'TC', COL_RED[t.red] || '#668CD0')}<span><b>${esc(t.nombre)}</b><small>${esc(t.emisor)} · cierre ${fd(t.cierre)} · vence ${fd(t.vence)}</small></span><b class="tj-deuda">${money(r.deuda)}<small>deuda total</small></b></div>
+    return card(`<div class="tj-head">${badge(SIG_RED[t.red] || 'TC', COL_RED[t.red] || '#668CD0')}<span><b>${esc(t.nombre)}</b><small>${esc(t.emisor)} · cierre ${fd(t.cierre)} · vence ${fd(t.vence)}</small></span><b class="tj-deuda">${deudaTxt(r)}<small>deuda total</small></b></div>
       ${R ? `<div class="resumen"><div class="rs-top"><span>Resumen ${esc(R.periodo)}</span>${chipEst(r.estado)}</div>
-        <div class="rs-grid"><div><small>Total</small><b>${money(R.total)}</b></div><div><small>Mínimo</small><b>${money(R.minimo)}</b></div><div><small>Pagado</small><b>${money(R.pagado)}</b></div><div><small>Vence</small><b class="${r.estado !== 'pagado' && r.venceEn <= 7 ? 'warn' : ''}">${fd(R.vence)}</b></div></div>
-        <span class="bar lg"><i style="width:${Math.min(100, R.pagado / R.total * 100).toFixed(1)}%;background:var(--pos)"></i></span>
-        <small class="muted">${esc(R.origen)} · saldo del resumen ${money(r.saldoRes)}</small></div>` : `<div class="resumen warnbox"><b>${IC.alerta} Falta cargar el resumen</b><small>El período cerró el ${fd(t.cierre)}. Cargalo para saber cuánto pagar.</small></div>`}
-      <div class="rs-next"><span>${r.faltaCargar ? 'Consumos del período cerrado' : 'Próximo resumen estimado'} <small>(cierre ${fd(t.cierre)})</small></span><b>${money(t.abierto)}</b></div>
-      <div class="actions left"><button class="btn sm primary" type="button" data-acc="pagotarjeta" data-tarjeta="${t.id}" ${r.deuda <= 0 ? 'disabled' : ''}>Pagar</button><button class="btn sm" type="button" data-acc="resumen" data-tarjeta="${t.id}" ${r.faltaCargar ? '' : 'disabled'} title="${r.faltaCargar ? '' : 'Disponible después del cierre'}">Cargar resumen</button><a class="btn sm" href="#tarjeta-${t.id}">Consumos</a></div>`); }).join('')}
+        <div class="rs-grid"><div><small>Total</small><b>${money(R.total)}${R.totalUsd ? `<br>${money(R.totalUsd, 'USD')}` : ''}</b></div><div><small>Mínimo</small><b>${money(R.minimo)}</b></div><div><small>Pagado</small><b>${money(R.pagado)}${R.totalUsd ? `<br>${money(R.pagadoUsd || 0, 'USD')}` : ''}</b></div><div><small>Vence</small><b class="${r.estado !== 'pagado' && r.venceEn <= 7 ? 'warn' : ''}">${fd(R.vence)}</b></div></div>
+        <span class="bar lg"><i style="width:${Math.min(100, R.total + (R.totalUsd || 0) * (S.mep || 0) > 0 ? (R.pagado + (R.pagadoUsd || 0) * (S.mep || 0)) / (R.total + (R.totalUsd || 0) * (S.mep || 0)) * 100 : 100).toFixed(1)}%;background:var(--pos)"></i></span>
+        <small class="muted">${esc(R.origen)} · saldo del resumen ${money(r.saldoRes)}${usdTxt(r.saldoResUsd)}</small></div>` : `<div class="resumen warnbox"><b>${IC.alerta} Falta cargar el resumen</b><small>El período cerró el ${fd(t.cierre)}. Cargalo para saber cuánto pagar.</small></div>`}
+      <div class="rs-next"><span>${r.faltaCargar ? 'Consumos del período cerrado' : 'Próximo resumen estimado'} <small>(cierre ${fd(t.cierre)})</small></span><b>${money(t.abierto)}${usdTxt(t.abiertoUsd || 0)}</b></div>
+      <div class="actions left"><button class="btn sm primary" type="button" data-acc="pagotarjeta" data-tarjeta="${t.id}" ${r.deudaTotal <= 0.004 ? 'disabled' : ''}>Pagar</button><button class="btn sm" type="button" data-acc="resumen" data-tarjeta="${t.id}" ${r.faltaCargar ? '' : 'disabled'} title="${r.faltaCargar ? '' : 'Disponible después del cierre'}">Cargar resumen</button><a class="btn sm" href="#tarjeta-${t.id}">Consumos</a></div>`); }).join('')}
   ${card(`<div class="row" style="border:0"><span class="ri n">${IC.link}</span><span class="rt"><b>Conexión con homebanking</b><small>No conectada. Hoy los resúmenes se cargan a mano; la app te recuerda hacerlo y te avisa antes del vencimiento.</small></span><button class="btn sm" type="button" id="btnHB">Ver cómo sería</button></div>`)}`;
   $('#btnHB').addEventListener('click', () => hoja(cab('Conexión bancaria (futura)', 'Simulación de la alternativa B') + `<ol class="steps"><li>Autorizás la conexión con tu banco desde su sitio (nunca se pide tu clave en la app).</li><li>La app recibe cierres, vencimientos, resúmenes y consumos.</li><li>Los consumos se concilian con los que ya registraste para no contarlos dos veces.</li><li>El resumen se carga solo; vos sólo confirmás el pago.</li></ol><p class="muted small">No se desarrolla en esta etapa. En el formulario “Cargar resumen” podés probar una importación simulada.</p><div class="actions"><button class="btn primary" type="button" data-cerrar>Entendido</button></div>`));
 }
 function vTarjeta(v, id) {
   const t = tarjeta(id); if (!t) return nf(v);
   const ms = S.movs.filter(m => m.tarjeta === id || m.destino === id).sort((a, b) => b.fecha.localeCompare(a.fecha));
-  v.innerHTML = `<section class="hero fin sm"><div class="hero-top"><span>${esc(t.nombre)} · ${esc(t.emisor)}</span></div><div class="hero-amt">${money(resumenTarjeta(t).deuda)}</div><div class="hero-var">Deuda total · próximo cierre ${fd(t.cierre)}</div></section>
+  v.innerHTML = `<section class="hero fin sm"><div class="hero-top"><span>${esc(t.nombre)} · ${esc(t.emisor)}</span></div><div class="hero-amt">${deudaTxt(resumenTarjeta(t))}</div><div class="hero-var">Deuda total · próximo cierre ${fd(t.cierre)}</div></section>
   ${card(`<p class="muted small" style="margin-top:0">Cada consumo cuenta como gasto el día de la compra. Pagar el resumen cancela la deuda y no vuelve a contarse como gasto.</p><h2>Consumos y pagos</h2><div class="list">${ms.slice(0, 3).map(movFila).join('') || '<p class="muted">Sin movimientos.</p>'}</div>${ms.length ? verTodos('movimientos?cuenta=' + id) : ''}`)}`;
 }
 function vDeudas(v, c) {
   v.innerHTML = `<section class="hero fin sm"><div class="hero-top"><span>Compromisos a pagar</span></div><div class="hero-amt">${money(c.deudas)}</div><div class="hero-var">Separados de tu dinero disponible (${money(c.liquido)})</div></section>
-  ${card(`<div class="list">${S.tarjetas.map(t => { const r = resumenTarjeta(t); return fila('tarjetas', IC.tarjeta, esc(t.nombre + ' · ' + t.emisor), t.resumen ? `Resumen ${money(r.saldoRes)} · vence ${fd(t.resumen.vence)} · próximo ${money(t.abierto)}` : 'Falta cargar el resumen', money(r.deuda), ''); }).join('')}
+  ${card(`<div class="list">${S.tarjetas.map(t => { const r = resumenTarjeta(t); return fila('tarjetas', IC.tarjeta, esc(t.nombre + ' · ' + t.emisor), t.resumen ? `Resumen ${money(r.saldoRes)}${usdTxt(r.saldoResUsd)} · vence ${fd(t.resumen.vence)} · próximo ${money(t.abierto)}${usdTxt(t.abiertoUsd || 0)}` : 'Falta cargar el resumen', deudaTxt(r), ''); }).join('')}
     ${S.prestamos.filter(p => p.sentido === 'recibido' && p.saldo > 0).map(p => fila('prestamos', IC.prestamo, 'Préstamo de ' + esc(p.persona), 'Vence ' + fd(p.vence), money(p.saldo, p.moneda), '')).join('') || ''}</div>`)}`;
 }
 function vPrestamos(v, c) {
@@ -499,21 +513,24 @@ function exito(r, metasNuevas = []) {
   render();
 }
 
+const gMon = (x) => { const t = tarjeta(x.medio); if (t) return x.gmon === 'USD' ? 'USD' : 'ARS'; const c = cuenta(x.medio); return c ? c.moneda : 'ARS'; };
 function fGasto(d) {
   const medio = d.cuenta || 'mp';
   const f = form({ titulo: 'Registrar gasto', sub: 'Consumo del mes',
     campos: `<label class="big">Importe<input name="importe" inputmode="decimal" placeholder="$ 0" required></label>
       <label>Descripción<input name="desc" placeholder="Ej.: supermercado" maxlength="60"></label>
       <label>Categoría<select name="cat">${S.categorias.map(x => `<option value="${x.id}">${x.corto}</option>`).join('')}</select></label>
-      <label>Medio de pago<select name="medio" data-redraw><optgroup label="Cuentas">${optsFin(medio, c => c.moneda === 'ARS')}</optgroup><optgroup label="Tarjetas de crédito">${S.tarjetas.map(t => `<option value="${t.id}" ${medio === t.id ? 'selected' : ''}>${esc(t.nombre + ' ' + t.emisor)}</option>`).join('')}</optgroup></select></label>
+      <label>Medio de pago<select name="medio" data-redraw><optgroup label="Cuentas">${optsFin(medio, c => c.moneda === 'ARS' || c.moneda === 'USD')}</optgroup><optgroup label="Tarjetas de crédito">${S.tarjetas.map(t => `<option value="${t.id}" ${medio === t.id ? 'selected' : ''}>${esc(t.nombre + ' ' + t.emisor)}</option>`).join('')}</optgroup></select></label>
+      <label class="gmon" ${tarjeta(medio) ? '' : 'hidden'}>Moneda del consumo<select name="gmon" data-redraw><option value="ARS">Pesos</option><option value="USD">Dólares (ej.: Netflix, compras en el exterior)</option></select></label>
       <label class="cuotas" ${tarjeta(medio) ? '' : 'hidden'}>Cuotas<select name="cuotas">${[1, 3, 6, 12].map(n => `<option>${n}</option>`).join('')}</select></label>
       <label class="forma" ${cuenta(medio) && cuenta(medio).entidad === 'banco' ? '' : 'hidden'}>Forma de pago<select name="forma"><option>Débito</option><option>Transferencia</option></select></label>${fechaCampo()}`,
     validar: (x) => { const e = [], imp = num(x.importe); if (!(imp > 0)) e.push({ t: 'Ingresá un importe mayor a cero.' }); const c = cuenta(x.medio); if (c && imp > c.saldo) e.push({ t: 'Supera el saldo de ' + nombreDe(c.id) + '. Podés guardarlo igual.', aviso: true }); return e; },
-    efecto: (x) => { const imp = num(x.importe), t = tarjeta(x.medio), cq = +x.cuotas || 1; return t ? `gasto del mes +${money(imp / cq)}${cq > 1 ? ' (1.ª de ' + cq + ' cuotas)' : ''} · deuda de ${esc(t.nombre)} +${money(imp)} · tu dinero disponible no cambia` : `${esc(nombreDe(x.medio))} −${money(imp)} · gasto del mes +${money(imp)}`; },
-    aplicar: (x) => { const imp = num(x.importe), t = tarjeta(x.medio), cq = +x.cuotas || 1, m = { id: nuevoId(), fecha: x.fecha, tipo: 'gasto', desc: x.desc.trim() || cat(x.cat).corto, cat: x.cat, importe: imp, moneda: 'ARS', consumo: t ? imp / cq : imp };
-      if (t) { t.abierto += imp; m.tarjeta = t.id; if (cq > 1) m.cuotas = cq; } else { cuenta(x.medio).saldo -= imp; m.cuenta = x.medio; if (cuenta(x.medio).entidad === 'banco') m.medio = x.forma; }
-      S.movs.push(m); return { id: m.id, titulo: 'Gasto registrado', efecto: `${esc(m.desc)} por ${money(imp)}. ${t ? 'Se sumó a la deuda de la tarjeta; se paga con el resumen.' : 'Se descontó de ' + esc(nombreDe(m.cuenta)) + '.'}` }; } });
-  f._redraw = (x) => { $('.cuotas', f).hidden = !tarjeta(x.medio); $('.forma', f).hidden = !(cuenta(x.medio) && cuenta(x.medio).entidad === 'banco'); };
+    efecto: (x) => { const imp = num(x.importe), t = tarjeta(x.medio), cq = +x.cuotas || 1, mo = gMon(x); const us = mo === 'USD' && S.mep ? ` (≈ ${money(toArs(imp, 'USD'))})` : ''; return t ? `gasto del mes +${money(imp / cq, mo)}${cq > 1 ? ' (1.ª de ' + cq + ' cuotas)' : ''}${us} · deuda de ${esc(t.nombre)} +${money(imp, mo)} · tu dinero disponible no cambia` : `${esc(nombreDe(x.medio))} −${money(imp, mo)} · gasto del mes +${money(imp, mo)}${us}`; },
+    aplicar: (x) => { const imp = num(x.importe), t = tarjeta(x.medio), cq = +x.cuotas || 1, mo = gMon(x), m = { id: nuevoId(), fecha: x.fecha, tipo: 'gasto', desc: x.desc.trim() || cat(x.cat).corto, cat: x.cat, importe: imp, moneda: mo, consumo: t ? imp / cq : imp };
+      if (t) { if (mo === 'USD') t.abiertoUsd = Math.round(((t.abiertoUsd || 0) + imp) * 100) / 100; else t.abierto += imp; m.tarjeta = t.id; if (cq > 1) m.cuotas = cq; } else { cuenta(x.medio).saldo -= imp; m.cuenta = x.medio; if (cuenta(x.medio).entidad === 'banco') m.medio = x.forma; }
+      S.movs.push(m); return { id: m.id, titulo: 'Gasto registrado', efecto: `${esc(m.desc)} por ${money(imp, mo)}. ${t ? 'Se sumó a la deuda de la tarjeta; se paga con el resumen.' : 'Se descontó de ' + esc(nombreDe(m.cuenta)) + '.'}` }; } });
+  f._redraw = (x) => { const t = tarjeta(x.medio); $('.cuotas', f).hidden = !t; $('.gmon', f).hidden = !t; $('.forma', f).hidden = !(cuenta(x.medio) && cuenta(x.medio).entidad === 'banco');
+    const mo = gMon(x), i = $('[name=importe]', f); if (i) i.placeholder = mo === 'USD' ? 'US$ 0' : '$ 0'; };
 }
 function fIngreso(d) {
   const f = form({ titulo: 'Registrar ingreso', sub: 'Se acredita en una cuenta de Finanzas',
@@ -560,6 +577,7 @@ function fTransferencia(d) {
     campos: `<label>Tipo de transferencia<select name="tt" data-redraw>${TTIPOS.map(([k, t]) => `<option value="${k}" ${k === tt0 ? 'selected' : ''}>${t}</option>`).join('')}</select><small class="hint tth"></small></label>
       <div class="frow2"><label>Desde<select name="origen" data-redraw>${optsTodas(o)}</select></label><label>Hacia<select name="destino" data-redraw>${optsTodas(de)}</select></label></div>
       <label class="big"><span class="limp">Importe que sale</span><input name="importe" inputmode="decimal" placeholder="0" required></label>
+      <label class="tcm" hidden><span class="ltcm">Cotización</span><input name="tcm" inputmode="decimal" placeholder="0"><small class="hint tcmh"></small></label>
       <label class="rec" hidden><span class="lrec">Importe que llega</span><input name="recibido" inputmode="decimal" placeholder="Igual al que sale"></label>
       <div class="frow2 bill" hidden><label>Billetes que entregás<input name="bill_da" placeholder="Ej.: 10 × $ 1.000" maxlength="40"></label><label>Billetes que recibís<input name="bill_re" placeholder="Ej.: 1 × $ 10.000" maxlength="40"></label></div>
       <label>Comisión (opcional)<input name="comision" inputmode="decimal" placeholder="0"></label>${fechaCampo()}
@@ -583,7 +601,7 @@ function fTransferencia(d) {
       if (a.id === b.id) P.push(`${esc(nombreDe(a.id))}: entregás ${money(imp, a.moneda)} y recibís ${money(rec, a.moneda)}`);
       else P.push(`${esc(nombreDe(a.id))} −${money(imp + com, a.moneda)}`, `${esc(nombreDe(b.id))} +${money(rec, b.moneda)}`);
       if (!a.plataforma && b.plataforma) P.push('cuenta como aporte a inversiones'); else if (a.plataforma && !b.plataforma) P.push('retiro de inversiones: no es ingreso');
-      if (cm) { const tc = a.moneda === 'ARS' ? imp / rec : rec / imp; P.push(`tipo de cambio implícito $ ${nf2.format(tc)} por dólar`, `frente a la referencia DEMO ($ ${nf0.format(S.mep)}) tu patrimonio varía ${money(toArs(rec, b.moneda) - toArs(imp, a.moneda), 'ARS', true)}`); }
+      if (cm) { const tc = a.moneda === 'ARS' ? imp / rec : rec / imp; P.push(`a $ ${nf2.format(tc)} por dólar`, `frente al dólar de referencia ($ ${nf0.format(S.mep)}) tu patrimonio varía ${money(toArs(rec, b.moneda) - toArs(imp, a.moneda), 'ARS', true)}`); }
       if (dif < 0) P.push(`diferencia ${money(dif, a.moneda)} como otro egreso`); if (dif > 0) P.push(`diferencia +${money(dif, a.moneda)} como ingreso`);
       if (com) P.push(`comisión ${money(com, a.moneda)} como otro egreso`);
       if (!dif && !com && !cm) P.push('patrimonio sin cambios · no es gasto ni ingreso');
@@ -603,7 +621,15 @@ function fTransferencia(d) {
     $('.rec', f).hidden = !(cm || ['billetes', 'intercambio'].includes(x.tt)); $('.bill', f).hidden = x.tt !== 'billetes';
     $('.limp', f).textContent = `Importe que sale · ${a.moneda === 'ARS' ? 'pesos' : 'dólares'}`; $('.lrec', f).textContent = `Importe que llega · ${b.moneda === 'ARS' ? 'pesos' : 'dólares'}`;
     $('.tth', f).textContent = TTIPOS.find(t => t[0] === x.tt)[2];
+    $('.tcm', f).hidden = !cm; if (cm) { const compra = a.moneda === 'ARS', tcI = $('[name=tcm]', f), ref = tcOficial(compra ? 'venta' : 'compra');
+      if (!tcI.dataset.manual && ref) tcI.value = String(ref).replace('.', ',');
+      $('.ltcm', f).textContent = compra ? 'Cotización: pesos por cada dólar que comprás' : 'Cotización: pesos por cada dólar que vendés';
+      $('.tcmh', f).textContent = ref ? `Sugerida: dólar oficial ${compra ? 'venta' : 'compra'} de hoy ($ ${nf2.format(ref)}, DolarApi). Si tu banco usó otra, cambiala.` : 'Poné la cotización que te aplicó el banco.'; f._calcRec(); }
   };
+  f._calcRec = () => { const a = cuenta(f.elements.origen.value), b = cuenta(f.elements.destino.value), r = $('[name=recibido]', f); if (!a || !b || a.moneda === b.moneda || r.dataset.manual) return;
+    const imp = num(f.elements.importe.value), tc = num(f.elements.tcm.value); if (!(imp > 0) || !(tc > 0)) return;
+    const v = a.moneda === 'ARS' ? imp / tc : imp * tc; r.value = String(Math.round(v * 100) / 100).replace('.', ','); };
+  f.addEventListener('input', (e) => { if (e.target.name === 'recibido') e.target.dataset.manual = '1'; if (e.target.name === 'tcm') { e.target.dataset.manual = '1'; delete $('[name=recibido]', f).dataset.manual; } if (['importe', 'tcm'].includes(e.target.name)) { f._calcRec(); $('#sheet')._upd(); } });
   f._redraw(Object.fromEntries(new FormData(f)));
 }
 function detalleMov(id) {
@@ -690,42 +716,62 @@ function fPrestamo(d) {
     $('[name=pid]', f).innerHTML = S.prestamos.filter(p => p.saldo > 0.004 && p.sentido === (x.sent === 'cobro' ? 'dado' : 'recibido')).map(p => `<option value="${p.id}" ${p0 && p0.id === p.id ? 'selected' : ''}>${esc(p.persona)} · ${money(p.saldo)}</option>`).join(''); };
   f._redraw({ sent: s0 }); $('#sheet')._upd();
 }
+const tcOficial = (lado) => { const o = S.dolar && S.dolar.v && S.dolar.v.oficial; return o && o[lado] ? o[lado] : (S.mep || 0); };
 function fPagoTarjeta(d) {
-  const t0 = tarjeta(d.tarjeta) || S.tarjetas.find(t => resumenTarjeta(t).deuda > 0) || S.tarjetas[0];
-  const sug = (t) => { const r = resumenTarjeta(t); return r.saldoRes > 0 ? r.saldoRes : t.abierto; };
+  const t0 = tarjeta(d.tarjeta) || S.tarjetas.find(t => resumenTarjeta(t).deudaTotal > 0) || S.tarjetas[0];
+  const sug = (t, mo) => { const r = resumenTarjeta(t), v = mo === 'USD' ? (r.saldoResUsd > 0 ? r.saldoResUsd : (t.abiertoUsd || 0)) : (r.saldoRes > 0 ? r.saldoRes : t.abierto); return String(Math.round(v * 100) / 100).replace('.', ','); };
+  const mo0 = resumenTarjeta(t0).deuda > 0.004 || !(resumenTarjeta(t0).deudaUsd > 0.004) ? 'ARS' : 'USD';
   const f = form({ titulo: 'Pagar tarjeta', sub: 'Cancela deuda: no es un gasto nuevo',
-    campos: `<label>Tarjeta<select name="tj" data-redraw>${S.tarjetas.map(t => `<option value="${t.id}" ${t.id === t0.id ? 'selected' : ''}>${esc(t.nombre + ' ' + t.emisor)} · ${money(resumenTarjeta(t).deuda)}</option>`).join('')}</select></label>
-      <div class="pills"></div><label class="big">Importe<input name="importe" inputmode="decimal" value="${sug(t0)}" required></label>
-      <label>Desde<select name="cuenta">${optsFin('banco', c => c.moneda === 'ARS')}</select></label>${fechaCampo()}`,
-    validar: (x) => { const e = [], imp = num(x.importe), t = tarjeta(x.tj), r = resumenTarjeta(t); if (!(imp > 0)) e.push({ t: 'Ingresá un importe mayor a cero.' }); if (imp > r.deuda + 0.004) e.push({ t: 'Supera la deuda total (' + money(r.deuda) + ').' }); const c = cuenta(x.cuenta); if (c && imp > c.saldo) e.push({ t: 'Supera el saldo de ' + nombreDe(c.id) + '.', aviso: true }); return e; },
-    efecto: (x) => { const t = tarjeta(x.tj), r = resumenTarjeta(t), imp = num(x.importe), est = t.resumen ? (t.resumen.pagado + Math.min(imp, r.saldoRes) >= t.resumen.total - 0.004 ? 'pagado' : 'parcial') : 'sin resumen'; return `${esc(nombreDe(x.cuenta))} −${money(imp)} · deuda −${money(imp)} · resumen: ${est} · el gasto ya se contó al comprar`; },
-    aplicar: (x) => { const t = tarjeta(x.tj), r = resumenTarjeta(t), c = cuenta(x.cuenta), imp = num(x.importe), id = nuevoId(); c.saldo -= imp;
-      const aRes = Math.min(imp, r.saldoRes); if (t.resumen) t.resumen.pagado += aRes; t.abierto = Math.max(0, t.abierto - (imp - aRes));
-      S.movs.push({ id, fecha: x.fecha, tipo: 'pago-tarjeta', desc: 'Pago ' + t.nombre + ' ' + t.emisor, importe: imp, moneda: 'ARS', cuenta: c.id, destino: t.id });
-      return { id, titulo: 'Pago registrado', efecto: `Estado del resumen: ${resumenTarjeta(t).estado}. Deuda restante: ${money(resumenTarjeta(t).deuda)}.` }; } });
-  f._redraw = (x) => { const t = tarjeta(x.tj), R = t.resumen, r = resumenTarjeta(t);
-    $('.pills', f).innerHTML = R ? `<button type="button" class="pill" data-v="${r.saldoRes}">Total ${money(r.saldoRes)}</button><button type="button" class="pill" data-v="${Math.max(0, R.minimo - R.pagado)}">Mínimo ${money(Math.max(0, R.minimo - R.pagado))}</button>` : `<span class="muted small">Sin resumen cargado: podés adelantar pagos sobre ${money(t.abierto)} de consumos.</span>`;
-    $$('.pill', f).forEach(b => b.addEventListener('click', () => { $('[name=importe]', f).value = b.dataset.v; $('#sheet')._upd(); }));
-    if (x._cambio) $('[name=importe]', f).value = sug(t); };
-  f.addEventListener('change', (e) => { if (e.target.name === 'tj') { f._redraw({ tj: e.target.value, _cambio: true }); $('#sheet')._upd(); } });
-  f._redraw({ tj: t0.id });
+    campos: `<label>Tarjeta<select name="tj" data-redraw>${S.tarjetas.map(t => `<option value="${t.id}" ${t.id === t0.id ? 'selected' : ''}>${esc(t.nombre + ' ' + t.emisor)} · ${deudaTxt(resumenTarjeta(t))}</option>`).join('')}</select></label>
+      <label class="pmon">Qué parte pagás<select name="pmon" data-redraw><option value="ARS" ${mo0 === 'ARS' ? 'selected' : ''}>Deuda en pesos</option><option value="USD" ${mo0 === 'USD' ? 'selected' : ''}>Deuda en dólares</option></select></label>
+      <div class="pills"></div><label class="big"><span class="limp">Importe</span><input name="importe" inputmode="decimal" value="${sug(t0, mo0)}" required></label>
+      <label>Desde<select name="cuenta" data-redraw>${optsFin('banco', c => c.moneda === 'ARS' || c.moneda === 'USD')}</select></label>
+      <label class="pars" hidden><span>Pesos que te debitan <span class="opc">(dólar tarjeta del banco)</span></span><input name="pars" inputmode="decimal" placeholder="$ 0"><small class="hint parsh"></small></label>${fechaCampo()}`,
+    validar: (x) => { const e = [], imp = num(x.importe), t = tarjeta(x.tj), r = resumenTarjeta(t), mo = x.pmon, c = cuenta(x.cuenta);
+      if (!(imp > 0)) e.push({ t: 'Ingresá un importe mayor a cero.' });
+      const tope = mo === 'USD' ? r.deudaUsd : r.deuda; if (imp > tope + 0.004) e.push({ t: 'Supera la deuda en ' + (mo === 'USD' ? 'dólares' : 'pesos') + ' (' + money(tope, mo) + ').' });
+      if (c && c.moneda === 'USD' && mo === 'ARS') e.push({ t: 'La deuda en pesos se paga desde una cuenta en pesos.' });
+      if (c && c.moneda === 'ARS' && mo === 'USD' && !(num(x.pars) > 0)) e.push({ t: 'Indicá cuántos pesos te debitan por esos dólares.' });
+      const sale = c && c.moneda === 'ARS' && mo === 'USD' ? num(x.pars) : imp; if (c && sale > c.saldo) e.push({ t: 'Supera el saldo de ' + nombreDe(c.id) + '.', aviso: true }); return e; },
+    efecto: (x) => { const t = tarjeta(x.tj), imp = num(x.importe), mo = x.pmon, c = cuenta(x.cuenta), conv = c && c.moneda === 'ARS' && mo === 'USD';
+      return `${esc(nombreDe(x.cuenta))} −${conv ? money(num(x.pars) || 0) : money(imp, c ? c.moneda : mo)} · deuda en ${mo === 'USD' ? 'dólares' : 'pesos'} −${money(imp, mo)}${conv && num(x.pars) > 0 ? ` · a $ ${nf2.format(num(x.pars) / imp)} por dólar` : ''} · el gasto ya se contó al comprar`; },
+    aplicar: (x) => { const t = tarjeta(x.tj), r = resumenTarjeta(t), c = cuenta(x.cuenta), imp = num(x.importe), mo = x.pmon, id = nuevoId(), conv = c.moneda === 'ARS' && mo === 'USD', sale = conv ? num(x.pars) : imp;
+      c.saldo -= sale;
+      if (mo === 'USD') { const aRes = Math.min(imp, r.saldoResUsd); if (t.resumen) t.resumen.pagadoUsd = (t.resumen.pagadoUsd || 0) + aRes; t.abiertoUsd = Math.max(0, (t.abiertoUsd || 0) - (imp - aRes)); }
+      else { const aRes = Math.min(imp, r.saldoRes); if (t.resumen) t.resumen.pagado += aRes; t.abierto = Math.max(0, t.abierto - (imp - aRes)); }
+      const m = { id, fecha: x.fecha, tipo: 'pago-tarjeta', desc: 'Pago ' + t.nombre + ' ' + t.emisor + (mo === 'USD' ? ' (dólares)' : ''), importe: sale, moneda: c.moneda, cuenta: c.id, destino: t.id };
+      if (conv) { m.cancelaUsd = imp; m.tc = sale / imp; } S.movs.push(m);
+      return { id, titulo: 'Pago registrado', efecto: `Estado del resumen: ${resumenTarjeta(t).estado}. Deuda restante: ${deudaTxt(resumenTarjeta(t))}.` }; } });
+  f._redraw = (x) => { const t = tarjeta(x.tj), R = t.resumen, r = resumenTarjeta(t), mo = x.pmon || 'ARS', c = cuenta(x.cuenta);
+    $('.pmon', f).hidden = !(r.deudaUsd > 0.004);
+    const res = mo === 'USD' ? r.saldoResUsd : r.saldoRes, mini = mo === 'ARS' && R ? Math.max(0, R.minimo - R.pagado) : 0;
+    $('.pills', f).innerHTML = R && res > 0 ? `<button type="button" class="pill" data-v="${String(Math.round(res * 100) / 100).replace('.', ',')}">Total ${money(res, mo)}</button>${mini ? `<button type="button" class="pill" data-v="${mini}">Mínimo ${money(mini)}</button>` : ''}` : `<span class="muted small">${R ? 'Resumen pagado' : 'Sin resumen cargado'}: podés adelantar pagos sobre ${money(mo === 'USD' ? t.abiertoUsd || 0 : t.abierto, mo)} de consumos.</span>`;
+    $$('.pill', f).forEach(b => b.addEventListener('click', () => { $('[name=importe]', f).value = b.dataset.v; f._calc(); $('#sheet')._upd(); }));
+    $('.limp', f).textContent = mo === 'USD' ? 'Dólares que cancelás' : 'Importe en pesos';
+    const conv = c && c.moneda === 'ARS' && mo === 'USD'; $('.pars', f).hidden = !conv;
+    if (x._cambio) $('[name=importe]', f).value = sug(t, mo); f._calc(); };
+  f._calc = () => { const p = $('[name=pars]', f), imp = num($('[name=importe]', f).value), tc = tcOficial('venta'); if (p && !p.dataset.manual && imp > 0 && tc) p.value = String(Math.round(imp * tc * 100) / 100).replace('.', ',');
+    const h = $('.parsh', f); if (h) h.textContent = tc ? `Sugerido con el dólar oficial de venta ($ ${nf2.format(tc)}). Corregilo con lo que te cobró el banco: puede sumar impuestos o percepciones.` : 'Poné lo que te debitó el banco.'; };
+  f.addEventListener('input', (e) => { if (e.target.name === 'pars') e.target.dataset.manual = '1'; if (e.target.name === 'importe') f._calc(); });
+  f.addEventListener('change', (e) => { if (e.target.name === 'tj' || e.target.name === 'pmon') { f._redraw({ ...Object.fromEntries(new FormData(f)), _cambio: true }); $('#sheet')._upd(); } });
+  f._redraw({ tj: t0.id, pmon: mo0, cuenta: f.elements.cuenta.value });
 }
 function fResumen(d) {
   const t = tarjeta(d.tarjeta); if (!t) return;
   form({ titulo: 'Cargar resumen', sub: `${t.nombre} · ${t.emisor} · cerró el ${fd(t.cierre)}`,
-    campos: `<button type="button" class="btn sm" id="bImp">${IC.link} Simular importación desde homebanking</button>
-      <label>Período<input name="periodo" value="${MESL[+t.cierre.slice(5, 7) - 1].replace(/^./, c => c.toUpperCase())} ${t.cierre.slice(0, 4)}"></label>
-      <label class="big">Total del resumen<input name="total" inputmode="decimal" placeholder="$ 0" required></label><label>Pago mínimo<input name="minimo" inputmode="decimal" placeholder="$ 0"></label>
+    campos: `<label>Período<input name="periodo" value="${MESL[+t.cierre.slice(5, 7) - 1].replace(/^./, c => c.toUpperCase())} ${t.cierre.slice(0, 4)}"></label>
+      <div class="two"><label class="big">Total en pesos<input name="total" inputmode="decimal" placeholder="$ 0" required></label><label class="big">Total en dólares<input name="totalUsd" inputmode="decimal" placeholder="US$ 0"></label></div><label>Pago mínimo <span class="opc">(en pesos)</span><input name="minimo" inputmode="decimal" placeholder="$ 0"></label>
       <label>Vencimiento<input type="date" name="vence" value="${t.vence}" required></label><input type="hidden" name="origen" value="Carga manual">
-      <p class="muted small">Consumos que registraste en este período: <b>${money(t.abierto)}</b>.</p>`,
+      <p class="muted small">Consumos que registraste en este período: <b>${money(t.abierto)}${usdTxt(t.abiertoUsd || 0)}</b>.</p>`,
     validar: (x) => { const e = [], tot = num(x.total), mi = num(x.minimo); if (!(tot >= 0) || x.total === '') e.push({ t: 'Ingresá el total del resumen.' }); if (mi > tot) e.push({ t: 'El mínimo no puede superar el total.' }); if (t.resumen && t.resumen.pagado < t.resumen.total - 0.004) e.push({ t: 'El resumen anterior tiene saldo impago: quedará sumado a la deuda.', aviso: true }); return e; },
-    efecto: (x) => { const tot = num(x.total), dif = tot - t.abierto; return `deuda a pagar ${money(tot)} · ${Math.abs(dif) < 0.5 ? 'coincide con tus consumos registrados' : dif > 0 ? `${money(dif)} más que lo registrado: se toma como otros egresos (intereses, impuestos o consumos sin cargar)` : `${money(-dif)} menos que lo registrado: se toma como bonificación`} · tus consumos no se cuentan dos veces`; },
+    efecto: (x) => { const tot = num(x.total), dif = tot - t.abierto, tu = num(x.totalUsd) || 0, du = tu - (t.abiertoUsd || 0); return `deuda a pagar ${money(tot)}${usdTxt(tu)} · ${du > 0.004 ? `en dólares, ${money(du, 'USD')} más que lo registrado (se toma como otros egresos) · ` : du < -0.004 ? `en dólares, ${money(-du, 'USD')} menos que lo registrado (bonificación) · ` : ''}${Math.abs(dif) < 0.5 ? 'coincide con tus consumos registrados' : dif > 0 ? `${money(dif)} más que lo registrado: se toma como otros egresos (intereses, impuestos o consumos sin cargar)` : `${money(-dif)} menos que lo registrado: se toma como bonificación`} · tus consumos no se cuentan dos veces`; },
     aplicar: (x) => { const tot = num(x.total), dif = tot - t.abierto, previo = t.resumen ? Math.max(0, t.resumen.total - t.resumen.pagado) : 0, id = nuevoId();
       if (Math.abs(dif) >= 0.5) S.movs.push({ id, fecha: ahora(), tipo: 'cargo-tarjeta', desc: dif > 0 ? 'Cargos del resumen ' + t.nombre : 'Bonificación resumen ' + t.nombre, importe: Math.abs(dif), otros: dif, moneda: 'ARS', tarjeta: t.id });
-      t.resumen = { periodo: x.periodo, cierre: t.cierre, vence: x.vence, total: tot + previo, minimo: num(x.minimo) || 0, pagado: 0, origen: x.origen }; t.abierto = 0; t.cierre = masMes(t.cierre); t.vence = masMes(t.vence);
-      return { id: Math.abs(dif) >= 0.5 ? id : null, titulo: 'Resumen cargado', efecto: `A pagar ${money(t.resumen.total)} hasta el ${fd(t.resumen.vence)}. Te vamos a avisar antes del vencimiento.` }; } });
+      const tu = num(x.totalUsd) || 0, du = tu - (t.abiertoUsd || 0), previoUsd = t.resumen ? Math.max(0, (t.resumen.totalUsd || 0) - (t.resumen.pagadoUsd || 0)) : 0;
+      if (Math.abs(du) >= 0.005) S.movs.push({ id: nuevoId(), fecha: ahora(), tipo: 'cargo-tarjeta', desc: (du > 0 ? 'Cargos en dólares del resumen ' : 'Bonificación en dólares resumen ') + t.nombre, importe: Math.abs(du), otros: du, moneda: 'USD', tarjeta: t.id });
+      t.resumen = { periodo: x.periodo, cierre: t.cierre, vence: x.vence, total: tot + previo, totalUsd: tu + previoUsd, minimo: num(x.minimo) || 0, pagado: 0, pagadoUsd: 0, origen: x.origen }; t.abierto = 0; t.abiertoUsd = 0; t.cierre = masMes(t.cierre); t.vence = masMes(t.vence);
+      return { id: Math.abs(dif) >= 0.5 ? id : null, titulo: 'Resumen cargado', efecto: `A pagar ${money(t.resumen.total)}${usdTxt(t.resumen.totalUsd)} hasta el ${fd(t.resumen.vence)}. Te vamos a avisar antes del vencimiento.` }; } });
   const f = $('#sheet form');
-  $('#bImp', f).addEventListener('click', () => { const tot = t.abierto + 2500; $('[name=total]', f).value = String(tot); $('[name=minimo]', f).value = String(Math.round(tot * 0.15)); $('[name=origen]', f).value = 'Homebanking (simulado)'; $('#bImp', f).textContent = 'Datos importados (simulación)'; $('#bImp', f).disabled = true; $('#sheet')._upd(); });
 }
 function fNuevaTarjeta() {
   form({ titulo: 'Agregar tarjeta', sub: 'Tarjeta de crédito',
@@ -1385,16 +1431,16 @@ function fCredito() {
     campos: `<div class="two"><label>Entidad emisora<input name="emisor" placeholder="Ej.: Banco Nación" maxlength="30" required></label><label>Nombre de la tarjeta<input name="nombre" placeholder="Ej.: Visa" maxlength="30" required></label></div>
       <div class="two"><label>Red<select name="red"><option>Visa</option><option>Mastercard</option><option>American Express</option><option>Cabal</option><option>Otra</option></select></label><label>Límite <span class="opc">(opcional)</span><input name="limite" inputmode="decimal" placeholder="0"></label></div>
       <div class="two"><label>Próximo cierre<input type="date" name="cierre" required></label><label>Próximo vencimiento<input type="date" name="vence" required></label></div>
-      <label class="big">Consumos pendientes <span class="opc">(del período actual)</span><input name="abierto" inputmode="decimal" placeholder="0"></label>
+      <div class="two"><label class="big">Consumos pendientes en pesos <span class="opc">(período actual)</span><input name="abierto" inputmode="decimal" placeholder="$ 0"></label><label class="big">En dólares <span class="opc">(ej.: Netflix)</span><input name="abiertoUsd" inputmode="decimal" placeholder="US$ 0"></label></div>
       <label>Cuenta para pagarla<select name="ctapago"><option value="">La elijo al pagar</option>${finCuentas().filter(z => z.moneda === 'ARS').map(z => `<option value="${z.id}">${esc(nomCta(z.id))}</option>`).join('')}</select></label>
       <label class="ck"><input type="checkbox" name="conres" data-redraw><span><b>Tengo un resumen cerrado sin pagar</b><small>Cargá su total y su pago mínimo</small></span></label>
-      <div class="two res" hidden><label>Total del resumen<input name="rtotal" inputmode="decimal" placeholder="0"></label><label>Pago mínimo<input name="rmin" inputmode="decimal" placeholder="0"></label></div>`,
+      <div class="two res" hidden><label>Total del resumen en pesos<input name="rtotal" inputmode="decimal" placeholder="$ 0"></label><label>Total en dólares<input name="rtotalUsd" inputmode="decimal" placeholder="US$ 0"></label></div><div class="two res" hidden><label>Pago mínimo <span class="opc">(en pesos)</span><input name="rmin" inputmode="decimal" placeholder="$ 0"></label></div>`,
     validar: (x) => { const e = []; if (!x.emisor.trim() || !x.nombre.trim()) e.push({ t: 'Completá la entidad y el nombre.' }); if (!x.cierre || !x.vence) e.push({ t: 'Cargá las fechas de cierre y vencimiento.' }); else if (x.vence <= x.cierre) e.push({ t: 'El vencimiento tiene que ser posterior al cierre.' }); return e; },
-    efecto: (x) => { const d = (num(x.abierto) || 0) + (x.conres ? num(x.rtotal) || 0 : 0); return d ? `deuda registrada <b>${money(d)}</b> · tu patrimonio baja en ese importe` : 'sin deuda por ahora'; },
-    aplicar: (x) => { const t = { id: 't' + uid(), nombre: x.nombre.trim(), emisor: x.emisor.trim(), red: x.red, limite: num(x.limite) || null, cierre: x.cierre, vence: x.vence, abierto: num(x.abierto) || 0,
-      ctaPago: x.ctapago || null, resumen: x.conres && num(x.rtotal) > 0 ? { periodo: 'Resumen vigente', cierre: '', vence: x.vence, total: num(x.rtotal), minimo: num(x.rmin) || 0, pagado: 0, origen: 'Carga inicial' } : null };
+    efecto: (x) => { const d = (num(x.abierto) || 0) + (x.conres ? num(x.rtotal) || 0 : 0), du = (num(x.abiertoUsd) || 0) + (x.conres ? num(x.rtotalUsd) || 0 : 0); return d || du ? `deuda registrada <b>${d ? money(d) : ''}${d && du ? ' + ' : ''}${du ? money(du, 'USD') : ''}</b> · tu patrimonio baja en ese importe` : 'sin deuda por ahora'; },
+    aplicar: (x) => { const t = { id: 't' + uid(), nombre: x.nombre.trim(), emisor: x.emisor.trim(), red: x.red, limite: num(x.limite) || null, cierre: x.cierre, vence: x.vence, abierto: num(x.abierto) || 0, abiertoUsd: num(x.abiertoUsd) || 0,
+      ctaPago: x.ctapago || null, resumen: x.conres && (num(x.rtotal) > 0 || num(x.rtotalUsd) > 0) ? { periodo: 'Resumen vigente', cierre: '', vence: x.vence, total: num(x.rtotal) || 0, totalUsd: num(x.rtotalUsd) || 0, minimo: num(x.rmin) || 0, pagado: 0, pagadoUsd: 0, origen: 'Carga inicial' } : null };
       S.tarjetas.push(t); return { ids: [t.id], titulo: 'Tarjeta agregada' }; } });
-  const f = $('#sheet form'); f._redraw = (x) => { $('.res', f).hidden = !x.conres; };
+  const f = $('#sheet form'); f._redraw = (x) => { $$('.res', f).forEach(z => { z.hidden = !x.conres; }); };
 }
 function fDebito() {
   const cs = finCuentas().filter(c => $('#sheet') && c.entidad && (S.entidades.find(e => e.id === c.entidad) || {}).tipo === 'Cuenta bancaria');
