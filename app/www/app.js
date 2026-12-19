@@ -922,7 +922,17 @@ function vAjustes(v) {
 function iniciar() {
   coachInit();
   const sp = $('#splash');
-  setTimeout(() => { if (sesion) { cargarDatos(); render(); } else acceso(); sp.classList.add('fuera'); setTimeout(() => { sp.hidden = true; }, 500); }, 1700);
+  // el PIN se pide siempre al abrir: el correo queda precargado
+  setTimeout(() => { bloquear(); sp.classList.add('fuera'); setTimeout(() => { sp.hidden = true; }, 500); }, 1700);
+  let oculta = 0;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) oculta = Date.now(); else if (sesion && oculta && Date.now() - oculta > 60e3) bloquear(); });
+}
+function bloquear() {
+  const mail = (sesion && sesion.email) || ls.get(RKEY) || '';
+  if (mail) ls.set(RKEY, mail);
+  if (sesion && S) { try { guardar(); } catch (_) {} }
+  sesion = null; S = null; IOLS = null; ls.del(SES); cerrarHoja?.();
+  history.replaceState(null, '', location.pathname); acceso('entrar', mail);
 }
 
 /* ================= v4: helpers comunes ================= */
