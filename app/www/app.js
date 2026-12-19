@@ -1915,26 +1915,50 @@ async function actualizarFondos(forzar) {
   S.posiciones.forEach(p => { if (p.clase === 'FCI' && p.fondo) { const f = L.find(z => z.fondo === p.fondo); if (f) { p.precio = f.vcp; p.precioFuente = 'cuotaparte'; p.precioHora = fFecha(f.fecha); n++; } } });
   S.fciTs = Date.now(); if (n) { guardar(); render(); }
 }
+const sinTilde = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const ganFci = (x) => (Math.abs(num(x.gan0)) || 0) * (x.sg === '-1' ? -1 : 1);
+const fciUsd = (n) => /d[oó]lar|usd/i.test(n);
+// códigos cortos que muestra Balanz (la letra final es la clase)
+const FCI_COD = { BCAH: 'Balanz Capital Ahorro', INSTITU: 'Balanz Institucional', BAHUSD: 'Balanz Ahorro en Dólares' };
+function buscarFci(q, L) {
+  const t = sinTilde(q).trim(); if (t.length < 2) return [];
+  const cod = q.trim().toUpperCase().replace(/\s+/g, '');
+  for (const k in FCI_COD) if (cod.startsWith(k)) { const cl = cod.slice(k.length); const base = sinTilde(FCI_COD[k]);
+    const r = L.filter(z => { const n = sinTilde(z.fondo); return n.startsWith(base + ' - clase') && (!cl || n.endsWith('clase ' + cl.toLowerCase())); });
+    if (r.length) return r.slice(0, 40); }
+  const pal = t.split(/\s+/);
+  return L.filter(z => { const n = sinTilde(z.fondo); return pal.every(w => n.includes(w)); }).slice(0, 40);
+}
 function fFondo(platN = 'Balanz') {
   const f = form({ titulo: 'Fondo común de inversión', sub: 'El valor se actualiza solo, una vez por día', guia: 'fondo', fin: finAlta,
-    campos: `<div class="cfg-why">${IC.info}<span>Cada fondo publica el valor de su cuotaparte una vez por día. Elegí tu fondo y cargá cuántas cuotapartes tenés: la app hace el resto.</span></div>
-      <label>Fondo<input name="f" list="dlFci" autocomplete="off" placeholder="Cargando la lista de fondos…"></label><datalist id="dlFci"></datalist>
-      <div class="two"><label>Dónde lo tenés<input name="plat" value="${esc(platN)}" maxlength="30"></label><label>Cuotapartes<input name="cp" inputmode="decimal" placeholder="0"></label></div>
-      <label>Capital invertido <span class="opc">(opcional)</span><input name="ci" inputmode="decimal" placeholder="Lo que pusiste"></label>`,
+    campos: `<div class="cfg-why">${IC.info}<span>Buscá tu fondo por nombre o por el código que te muestra la plataforma (por ejemplo BCAHA). Después copiá cuánto vale hoy y cuánto ganaste: la app sigue sola el valor de la cuotaparte cada día.</span></div>
+      <label>Buscar fondo<input name="q" autocomplete="off" placeholder="Cargando la lista de fondos…"></label>
+      <input type="hidden" name="f"><div id="fciSel" class="fci-sel" hidden></div><div id="fciRes" class="fci-res"></div>
+      <label>Dónde lo tenés<input name="plat" value="${esc(platN)}" maxlength="30"></label>
+      <label><span class="fci-vl">Cuánto vale hoy</span><input name="vh" inputmode="decimal" placeholder="El valor que muestra tu plataforma"></label>
+      <div class="two"><label>Resultado<select name="sg"><option value="1">Ganancia (+)</option><option value="-1">Pérdida (−)</option></select></label><label>Importe<input name="gan0" inputmode="decimal" placeholder="Opcional"></label></div>`,
     validar: (x) => { const e = []; const L = FCI_LISTA || [];
       if (!L.length) e.push({ t: 'Todavía no se pudo cargar la lista de fondos. Revisá la conexión.' });
-      else if (!L.some(z => z.fondo === x.f)) e.push({ t: 'Elegí tu fondo de la lista (escribí parte del nombre).' });
-      if (!(num(x.cp) > 0)) e.push({ t: 'Ingresá cuántas cuotapartes tenés.' }); return e; },
-    efecto: (x) => { const z = (FCI_LISTA || []).find(y => y.fondo === x.f); return z ? `valor hoy <b>${money(num(x.cp) * z.vcp)}</b> · cuotaparte $ ${z.vcp.toLocaleString('es-AR', { maximumFractionDigits: 6 })} del ${fFecha(z.fecha)}. Compará con lo que ves en tu plataforma la primera vez.` : ''; },
+      else if (!L.some(z => z.fondo === x.f)) e.push({ t: 'Buscá tu fondo y tocalo en la lista.' });
+      if (!(num(x.vh) > 0)) e.push({ t: 'Ingresá cuánto vale hoy el fondo en tu plataforma.' }); return e; },
+    efecto: (x) => { const z = (FCI_LISTA || []).find(y => y.fondo === x.f); if (!z || !(num(x.vh) > 0)) return ''; const mo = fciUsd(z.fondo) ? 'USD' : 'ARS', g = ganFci(x);
+      return `se suma <b>${money(num(x.vh), mo)}</b>${g ? ` (invertiste ${money(num(x.vh) - g, mo)})` : ''} · desde mañana se actualiza con la cuotaparte del fondo (última: ${fFecha(z.fecha)}). No mueve dinero de tus cuentas.`; },
     aplicar: (x) => { const z = FCI_LISTA.find(y => y.fondo === x.f), nom = x.plat.trim() || 'Fondos';
       let p = S.plataformas.find(y => y.nombre.toLowerCase() === nom.toLowerCase());
       const cat0 = PLATAFORMAS.find(y => y.n.toLowerCase() === nom.toLowerCase());
       if (!p) { p = { id: 'pl' + uid(), nombre: nom, sigla: cat0 ? cat0.sg : siglaDe(nom), moneda: 'ARS', tipoCat: cat0 ? cat0.id : 'fci' }; S.plataformas.push(p); COL_PLAT[p.id] = cat0 ? cat0.col : '#5E6B85'; S.cuentas.push({ id: 'cash-' + p.id, nombre: 'Disponible en ' + nom, plataforma: p.id, moneda: 'ARS', saldo: 0 }); }
-      const v = num(x.cp) * z.vcp;
-      S.posiciones.push({ id: 'ps' + uid(), plat: p.id, ticker: 'FCI', nombre: z.fondo, fondo: z.fondo, clase: 'FCI', expo: 'Pesos', moneda: 'ARS', cant: num(x.cp), precio: z.vcp, costo: num(x.ci) || v, origen: 'manual', precioFuente: 'cuotaparte', precioHora: fFecha(z.fecha) });
+      const mo = fciUsd(z.fondo) ? 'USD' : 'ARS', v = num(x.vh), g = ganFci(x);
+      const cod = x.q.trim().toUpperCase(), tk = /^[A-Z0-9]{3,10}$/.test(cod) ? cod : 'FCI';
+      S.posiciones.push({ id: 'ps' + uid(), plat: p.id, ticker: tk, nombre: z.fondo, fondo: z.fondo, clase: 'FCI', expo: mo === 'USD' ? 'Dólares' : 'Pesos', moneda: mo, cant: v / z.vcp, precio: z.vcp, costo: Math.round((v - g) * 100) / 100, origen: 'manual', precioFuente: 'cuotaparte', precioHora: fFecha(z.fecha) });
       S.fciTs = Date.now(); return { ids: [p.id], titulo: 'Fondo agregado', toast: 'Fondo agregado · se actualiza a diario' }; } });
-  cargarFCI().then(L => { const dl = $('#dlFci'); if (!dl) return; dl.innerHTML = L.map(z => `<option value="${esc(z.fondo)}">${esc(z.tipo)}</option>`).join('');
-    const i = $('[name=f]', f); if (i) i.placeholder = L.length ? `Escribí parte del nombre (${L.length} fondos)` : 'No se pudo cargar la lista'; $('#sheet')?._upd?.(); });
+  const q = $('[name=q]', f), res = $('#fciRes', f), sel = $('#fciSel', f), hid = $('[name=f]', f);
+  const elegir = (n) => { hid.value = n; sel.hidden = false; sel.innerHTML = `<b>${esc(n)}</b><small>${fciUsd(n) ? 'Fondo en dólares: cargá los valores en US$' : 'Fondo en pesos'}</small>`; res.innerHTML = '';
+    $('.fci-vl', f).textContent = fciUsd(n) ? 'Cuánto vale hoy (US$)' : 'Cuánto vale hoy ($)'; $('#sheet')?._upd?.(); };
+  const pintar = () => { const L = FCI_LISTA || []; if (!L.length) return; const r = buscarFci(q.value, L);
+    res.innerHTML = q.value.trim().length < 2 ? '' : r.length ? r.map(z => `<button type="button" class="fci-op" data-n="${esc(z.fondo)}"><b>${esc(z.fondo)}</b><small>${esc(z.tipo)}${fciUsd(z.fondo) ? ' · dólares' : ''}</small></button>`).join('') : '<p class="muted small">No encontré ese fondo. Probá con una palabra del nombre (por ejemplo "Ahorro" o "Institucional").</p>'; };
+  q.addEventListener('input', () => { hid.value = ''; sel.hidden = true; pintar(); $('#sheet')?._upd?.(); });
+  res.addEventListener('click', (e) => { const b = e.target.closest('.fci-op'); if (b) elegir(b.dataset.n); });
+  cargarFCI().then(L => { if (!q.isConnected) return; q.placeholder = L.length ? `Nombre o código (${L.length} fondos)` : 'No se pudo cargar la lista'; pintar(); });
 }
 
 /* ---------- IOL (solo en la app instalada: la versión web la bloquea IOL) ---------- */
