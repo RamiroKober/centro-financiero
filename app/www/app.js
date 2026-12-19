@@ -43,6 +43,7 @@ const valorPos = (p) => p.cant * p.precio;
 const vArs = (p) => toArs(valorPos(p), p.moneda), cArs = (p) => toArs(p.costo, p.moneda);
 
 const deudaTxt = (r) => r.deudaUsd > 0.004 ? (r.deuda > 0.004 ? money(r.deuda) + ' + ' : '') + money(r.deudaUsd, 'USD') : money(r.deuda);
+const tcMon = (r) => `<span class="tcmon"><span><small>Pesos</small><b>${money(r.deuda)}</b></span>${r.deudaUsd > 0.004 ? `<span><small>Dólares</small><b>${money(r.deudaUsd, 'USD')}</b></span>` : ''}</span>`;
 const usdTxt = (v) => v > 0.004 ? ' + ' + money(v, 'USD') : '';
 /* tecla de coma decimal: algunos teclados numéricos de Android no la traen */
 (function teclaComa() {
@@ -257,7 +258,19 @@ function serieSim(p) { let s = 0; for (const ch of p.ticker) s += ch.charCodeAt(
 const card = (inner, cls = '') => `<section class="card ${cls}">${inner}</section>`;
 const fila = (href, ico, titulo, sub, valor, vsub, cls = '') => `<a class="row ${cls}" href="#${href}">${ico ? `<span class="ri">${ico}</span>` : ''}<span class="rt"><b>${titulo}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="rv"><b>${valor}</b>${vsub ? `<small>${vsub}</small>` : ''}</span>${IC.flecha}</a>`;
 const badge = (sig, col, cls = '') => `<span class="sig ${cls}" style="background:${col}">${esc(sig)}</span>`;
-const COL_ENT = { banco: '#477DC4', mp: '#48A8BD', efectivo: '#668CD0', dolares: '#263B5A' }, COL_PLAT = { balanz: '#477DC4', iol: '#8068C7', bingx: '#48A8BD' }, COL_RED = { Visa: '#263B5A', Mastercard: '#8068C7', Amex: '#48A8BD', Otra: '#668CD0' };
+/* identidad por entidad: logo (recortado de la referencia del usuario) o color propio */
+const LOGOS = [[/cuenta ?dni/, 'cuentadni'], [/bna ?(\+|plus)/, 'bnaplus'], [/santander/, 'santander'], [/mercado ?pago/, 'mercadopago'], [/galicia/, 'galicia'], [/naci[oó]n|\bbna\b/, 'nacion'], [/provincia/, 'provincia'], [/macro/, 'macro'], [/bbva|franc[eé]s/, 'bbva'], [/supervielle/, 'supervielle'], [/icbc/, 'icbc'], [/hipotecario/, 'hipotecario'], [/naranja/, 'naranjax'], [/ual[aá]/, 'uala'], [/brubank/, 'brubank'], [/personal ?pay/, 'personalpay'], [/\bmodo\b/, 'modo'], [/balanz/, 'balanz'], [/\biol\b|invertir ?online/, 'iol'], [/\bppi\b|portfolio personal/, 'ppi'], [/cocos/, 'cocos'], [/bull ?market/, 'bullmarket'], [/bingx/, 'bingx'], [/binance/, 'binance'], [/nexo/, 'nexo'], [/lemon/, 'lemon'], [/buenbit/, 'buenbit'], [/bitso/, 'bitso']];
+const LOGO_LLENO = new Set(['balanz', 'bingx', 'bullmarket', 'lemon']), FONDO_LLENO = { balanz: '#1B2B5F', bingx: '#3055FD', bullmarket: '#1F315D', lemon: '#292D30' };
+const COL_MARCA = { santander: '#EC0000', mercadopago: '#00A3E0', galicia: '#F26E21', nacion: '#1B4F8F', provincia: '#00A65A', macro: '#1C3D6E', bbva: '#004481', supervielle: '#C4122F', icbc: '#C4122F', hipotecario: '#0079C1', naranjax: '#FE5000', uala: '#5B5BF0', brubank: '#6B3FD4', personalpay: '#6D3EC8', modo: '#7BC043', cuentadni: '#3DA845', bnaplus: '#2E9CCA', balanz: '#1D3F8F', iol: '#6A2BD9', ppi: '#0A3D91', cocos: '#1E6FD9', bullmarket: '#13294B', bingx: '#2F6BFF', binance: '#F0B90B', nexo: '#1A4199', lemon: '#00F068', buenbit: '#5A4FCF', bitso: '#1E9E6A' };
+const PAL_FIN = ['#2E7DD7', '#7A5AF0', '#D9822B', '#C2417A', '#2A9D8F', '#8D6E63', '#5C6BC0'], PAL_INV = ['#9B4DCA', '#C2417A', '#2A9D8F', '#D9822B', '#5C6BC0'];
+const logoKey = (n) => { const t = String(n || '').toLowerCase(); const m = LOGOS.find(([re]) => re.test(t)); return m ? m[1] : null; };
+const hashN = (t) => [...String(t)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+function colorDe(nombre, inv) { const k = logoKey(nombre); if (k && COL_MARCA[k]) return COL_MARCA[k]; if (/efectivo/i.test(nombre || '')) return '#1E9E5A'; const P = inv ? PAL_INV : PAL_FIN; return P[hashN(String(nombre).toLowerCase()) % P.length]; }
+function marca(nombre, sig, cls = '', inv) { const k = logoKey(nombre);
+  if (k) return `<span class="sig logo ${LOGO_LLENO.has(k) ? 'lleno' : ''} ${cls}" ${LOGO_LLENO.has(k) ? `style="background:${FONDO_LLENO[k]}"` : ''} title="${esc(nombre)}"><img src="logos/${k}.png" alt="${esc(nombre)}"></span>`;
+  return badge(sig || siglaDe(nombre || '?'), colorDe(nombre, inv), cls); }
+const entBadge = (e, cls = '') => marca(e.nombre, e.sigla, cls, false), platBadge = (p, cls = '') => marca(p.nombre, p.sigla, cls, true);
+const COL_ENT = { banco: '#477DC4', mp: '#48A8BD', efectivo: '#668CD0', dolares: '#263B5A' }, COL_PLAT = { balanz: '#477DC4', iol: '#8068C7', bingx: '#48A8BD' }, COL_RED = { Visa: '#1A1F71', Mastercard: '#8068C7', Amex: '#48A8BD', Otra: '#668CD0' };
 const SIG_RED = { Visa: 'VISA', Mastercard: 'MC', Amex: 'AMEX', Otra: 'TC' };
 const ojo = () => `<button class="eye" type="button" data-ojo aria-pressed="${UI.oculto}" aria-label="${UI.oculto ? 'Mostrar saldos' : 'Ocultar saldos'}">${UI.oculto ? IC.ojoNo : IC.ojo}</button>`;
 const chipEst = (e) => `<span class="est est-${e.replace(' ', '-')}">${esc(e)}</span>`;
@@ -320,7 +333,7 @@ function vPatrimonio(v, c) {
 function vFinanzas(v, c) {
   const ents = S.entidades.map(e => { const cs = e.cuentas.map(cuenta); const mons = [...new Set(cs.map(x => x.moneda))];
     const txt = mons.length === 1 ? money(cs.reduce((s, x) => s + x.saldo, 0), mons[0]) : cs.map(x => money(x.saldo, x.moneda)).join(' + ');
-    return `<a class="ent" href="#entidad-${e.id}">${badge(e.sigla, COL_ENT[e.id] || '#668CD0')}<span><b>${esc(e.nombre)}</b><span class="amt">${txt}</span></span></a>`; }).join('');
+    return `<a class="ent" href="#entidad-${e.id}">${entBadge(e)}<span><b>${esc(e.nombre)}</b><span class="amt">${txt}</span></span></a>`; }).join('');
   const al = alertas(c).filter(a => a.uni === 'fin'), AV = avisosUI(al, 'fin');
   const rec = S.movs.filter(m => !['compra', 'venta'].includes(m.tipo)).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 3);
   v.innerHTML = `<section class="hero fin ${AV.chip ? 'conaviso' : ''}"><div class="hero-top"><span>Dinero disponible</span><span class="hero-tools">${AV.chip}${ojo()}</span></div><a class="hero-main" href="#liquido" aria-label="Ver composición del dinero disponible"><span class="hero-amt">${money(c.liquido)}</span>${IC.flecha}</a>
@@ -329,16 +342,16 @@ function vFinanzas(v, c) {
   <div class="quick">${[['gasto', 'Gasto', 'gasto'], ['ingreso', 'Ingreso', 'ingreso'], ['transferencia', 'Transferir', 'transferir']].map(([k, t, i]) => `<button type="button" class="chipb" data-acc="${k}">${IC[i]}${t}</button>`).join('')}</div>
   ${card(`<h2>Dónde está tu dinero</h2><div class="ents">${ents}</div>`)}
   ${card(`<div class="ch"><h2>Tarjetas de crédito</h2><a class="link" href="#tarjetas">Administrar ${IC.flecha}</a></div><div class="list">${S.tarjetas.map(t => { const r = resumenTarjeta(t);
-    return `<a class="row" href="#tarjetas">${badge(SIG_RED[t.red] || 'TC', COL_RED[t.red] || '#668CD0', 'sm')}<span class="rt"><b>${esc(t.nombre)} · ${esc(t.emisor)}</b><small>${t.resumen ? 'Vence ' + fd(t.resumen.vence) + ' · ' + r.estado : 'Falta cargar el resumen'}</small></span><span class="rv"><b>${deudaTxt(r)}</b><small>deuda total</small></span>${IC.flecha}</a>`; }).join('')}</div>`)}
+    return `<a class="row tcrow" href="#tarjetas">${badge(SIG_RED[t.red] || 'TC', COL_RED[t.red] || '#668CD0', 'sm')}<span class="rt"><b class="ell">${esc(t.nombre)} · ${esc(t.emisor)}</b>${tcMon(r)}<small>${t.resumen ? 'Vence ' + fd(t.resumen.vence) + ' · ' + r.estado : 'Falta cargar el resumen'}</small></span><span class="rv"><b>${money(r.deudaTotal)}</b><small>deuda total</small></span>${IC.flecha}</a>`; }).join('')}</div>`)}
   ${card(`<div class="list">${fila('prestamos', IC.prestamo, 'Créditos y deudas por préstamos', S.prestamos.filter(p => p.saldo > 0).length + ' abiertos', money(c.creditos - c.deudaPrest, 'ARS', true), 'saldo neto')}
-    <a class="row" href="#inversiones"><span class="ri v">${IC.inversiones}</span><span class="rt"><b>Plataformas de inversión</b><small>Balanz, IOL y BingX se gestionan en Inversiones</small></span><span class="plats">${S.plataformas.map(p => badge(p.sigla, COL_PLAT[p.id], 'xs')).join('')}</span>${IC.flecha}</a></div>`)}
+    <a class="row" href="#inversiones"><span class="ri v">${IC.inversiones}</span><span class="rt"><b>Plataformas de inversión</b><small>Balanz, IOL y BingX se gestionan en Inversiones</small></span><span class="plats">${S.plataformas.map(p => platBadge(p, 'xs')).join('')}</span>${IC.flecha}</a></div>`)}
   ${card(`<h2>Movimientos recientes</h2><div class="list">${rec.map(movFila).join('')}</div>${verTodos('movimientos')}`)}`;
 }
 function vEntidad(v, id) {
   const e = S.entidades.find(x => x.id === id); if (!e) return nf(v);
   const cs = e.cuentas.map(cuenta), ids = new Set(e.cuentas);
   const ms = S.movs.filter(m => ids.has(m.cuenta) || ids.has(m.destino)).sort((a, b) => b.fecha.localeCompare(a.fecha));
-  v.innerHTML = `<section class="hero fin sm"><div class="hero-top"><span>${badge(e.sigla, COL_ENT[e.id], 'xs')} ${esc(e.tipo)}</span></div><div class="hero-amt">${cs.map(x => money(x.saldo, x.moneda)).join(' <small>+</small> ')}</div></section>
+  v.innerHTML = `<section class="hero fin sm"><div class="hero-top"><span>${entBadge(e, 'xs')} ${esc(e.tipo)}</span></div><div class="hero-amt">${cs.map(x => money(x.saldo, x.moneda)).join(' <small>+</small> ')}</div></section>
   ${card(`<h2>${cs.length > 1 ? 'Cuentas' : 'Cuenta'}</h2><div class="list">${cs.map(x => `<div class="row"><span class="rt"><b>${esc(x.nombre)}</b><small>${esc(x.detalle)}</small></span><span class="rv"><b>${money(x.saldo, x.moneda)}</b>${x.moneda !== 'ARS' ? `<small>≈ ${money(toArs(x.saldo, x.moneda))}</small>` : ''}</span><button class="btn sm" type="button" data-acc="transferencia" data-cuenta="${x.id}">Transferir</button></div>`).join('')}</div>`)}
   <div class="quick"><button class="chipb" type="button" data-acc="gasto" data-cuenta="${cs[0].id}">${IC.gasto}Gasto</button><button class="chipb" type="button" data-acc="ingreso" data-cuenta="${cs[0].id}">${IC.ingreso}Ingreso</button></div>
   ${card(`<div class="ch"><h2>Movimientos</h2><span class="muted small">${ms.length}</span></div><div class="list">${ms.slice(0, 3).map(movFila).join('') || '<p class="muted">Sin movimientos.</p>'}</div>${ms.length ? verTodos('movimientos?ent=' + e.id) : ''}`)}`;
@@ -346,12 +359,12 @@ function vEntidad(v, id) {
 function vTarjetas(v) {
   v.innerHTML = `<div class="quick"><button class="chipb" type="button" data-acc="pagotarjeta">${IC.tarjeta}Pagar tarjeta</button><button class="chipb" type="button" data-acc="nuevatarjeta">${IC.plus}Agregar tarjeta</button></div>
   ${S.tarjetas.map(t => { const r = resumenTarjeta(t), R = t.resumen;
-    return card(`<div class="tj-head">${badge(SIG_RED[t.red] || 'TC', COL_RED[t.red] || '#668CD0')}<span><b>${esc(t.nombre)}</b><small>${esc(t.emisor)} · cierre ${fd(t.cierre)} · vence ${fd(t.vence)}</small></span><b class="tj-deuda">${deudaTxt(r)}<small>deuda total</small></b></div>
+    return card(`<div class="tj-head">${badge(SIG_RED[t.red] || 'TC', COL_RED[t.red] || '#668CD0')}<span><b class="ell">${esc(t.nombre)}</b><small>${esc(t.emisor)} · cierre ${fd(t.cierre)} · vence ${fd(t.vence)}</small></span><b class="tj-deuda">${money(r.deudaTotal)}<small>deuda total</small></b></div>${tcMon(r)}
       ${R ? `<div class="resumen"><div class="rs-top"><span>Resumen ${esc(R.periodo)}</span>${chipEst(r.estado)}</div>
         <div class="rs-grid"><div><small>Total</small><b>${money(R.total)}${R.totalUsd ? `<br>${money(R.totalUsd, 'USD')}` : ''}</b></div><div><small>Mínimo</small><b>${money(R.minimo)}</b></div><div><small>Pagado</small><b>${money(R.pagado)}${R.totalUsd ? `<br>${money(R.pagadoUsd || 0, 'USD')}` : ''}</b></div><div><small>Vence</small><b class="${r.estado !== 'pagado' && r.venceEn <= 7 ? 'warn' : ''}">${fd(R.vence)}</b></div></div>
         <span class="bar lg"><i style="width:${Math.min(100, R.total + (R.totalUsd || 0) * (S.mep || 0) > 0 ? (R.pagado + (R.pagadoUsd || 0) * (S.mep || 0)) / (R.total + (R.totalUsd || 0) * (S.mep || 0)) * 100 : 100).toFixed(1)}%;background:var(--pos)"></i></span>
         <small class="muted">${esc(R.origen)} · saldo del resumen ${money(r.saldoRes)}${usdTxt(r.saldoResUsd)}</small></div>` : `<div class="resumen warnbox"><b>${IC.alerta} Falta cargar el resumen</b><small>El período cerró el ${fd(t.cierre)}. Cargalo para saber cuánto pagar.</small></div>`}
-      <div class="rs-next"><span>${r.faltaCargar ? 'Consumos del período cerrado' : 'Próximo resumen estimado'} <small>(cierre ${fd(t.cierre)})</small></span><b>${money(t.abierto)}${usdTxt(t.abiertoUsd || 0)}</b></div>
+      <div class="rs-next"><span>${r.faltaCargar ? 'Consumos del período cerrado' : 'Próximo resumen estimado'}<small>cierre ${fd(t.cierre)}</small></span><b>${money(t.abierto)}${(t.abiertoUsd || 0) > 0.004 ? `<small>${money(t.abiertoUsd, 'USD')}</small>` : ''}</b></div>
       <div class="actions left"><button class="btn sm primary" type="button" data-acc="pagotarjeta" data-tarjeta="${t.id}" ${r.deudaTotal <= 0.004 ? 'disabled' : ''}>Pagar</button><button class="btn sm" type="button" data-acc="resumen" data-tarjeta="${t.id}" ${r.faltaCargar ? '' : 'disabled'} title="${r.faltaCargar ? '' : 'Disponible después del cierre'}">Cargar resumen</button><a class="btn sm" href="#tarjeta-${t.id}">Consumos</a></div>`); }).join('')}
   ${card(`<div class="row" style="border:0"><span class="ri n">${IC.link}</span><span class="rt"><b>Conexión con homebanking</b><small>No conectada. Hoy los resúmenes se cargan a mano; la app te recuerda hacerlo y te avisa antes del vencimiento.</small></span><button class="btn sm" type="button" id="btnHB">Ver cómo sería</button></div>`)}`;
   $('#btnHB').addEventListener('click', () => hoja(cab('Conexión bancaria (futura)', 'Simulación de la alternativa B') + `<ol class="steps"><li>Autorizás la conexión con tu banco desde su sitio (nunca se pide tu clave en la app).</li><li>La app recibe cierres, vencimientos, resúmenes y consumos.</li><li>Los consumos se concilian con los que ya registraste para no contarlos dos veces.</li><li>El resumen se carga solo; vos sólo confirmás el pago.</li></ol><p class="muted small">No se desarrolla en esta etapa. En el formulario “Cargar resumen” podés probar una importación simulada.</p><div class="actions"><button class="btn primary" type="button" data-cerrar>Entendido</button></div>`));
@@ -377,21 +390,46 @@ const distBar = (ps) => { const tot = ps.reduce((s, x) => s + vArs(x), 0) || 1; 
 function vPlataforma(v, id, c) {
   const p = c.invPlat.find(x => x.id === id); if (!p) return nf(v);
   const tot = p.val || 1;
-  v.innerHTML = `<section class="hero inv sm"><div class="hero-top"><span>${badge(p.sigla, COL_PLAT[p.id], 'xs')} ${esc(p.nombre)} · DEMO</span></div><div class="hero-amt">${money(p.total)}</div><div class="hero-var">Rendimiento <b>${money(p.res, 'ARS', true)} (${pct(p.costo ? p.res / p.costo : 0, 1, true)})</b></div></section>
+  v.innerHTML = `<section class="hero inv sm"><div class="hero-top"><span>${platBadge(p, 'xs')} ${esc(p.nombre)}${S.modo === 'propio' ? '' : ' · DEMO'}</span></div><div class="hero-amt">${money(p.total)}</div><div class="hero-var">Rendimiento <b>${money(p.res, 'ARS', true)} (${pct(p.costo ? p.res / p.costo : 0, 1, true)})</b></div></section>
   <div class="stats4"><div><small>Disponible</small><b>${money(p.cash)}</b></div><div><small>Aportado</small><b>${money(p.aportado)}</b></div><div><small>Valuación</small><b>${money(p.val)}</b></div><div><small>Aportado en el mes</small><b>${money(p.aporteMes)}</b></div></div>
   <div class="quick"><button class="chipb" type="button" data-acc="inversion" data-plat="${id}">${IC.invertir}Comprar o vender</button><button class="chipb" type="button" data-acc="transferencia" data-destino="${p.cc.id}">${IC.transferir}Aportar</button><button class="chipb" type="button" data-acc="transferencia" data-cuenta="${p.cc.id}" data-destino="banco">${IC.transferir}Retirar</button></div>
   ${card(`<h2>Activos</h2>${distBar(p.ps)}<div class="list">${p.ps.map((x, i) => { const r = valorPos(x) - x.costo; return `<a class="row" href="#activo-${x.id}"><span class="sq" style="background:${PAL[i % PAL.length]}"></span><span class="rt"><b>${esc(x.ticker)}</b><small>${esc(x.nombre)} · ${pct(vArs(x) / tot, 0)}</small></span><span class="rv"><b>${money(valorPos(x), x.moneda)}</b><small class="${r >= 0 ? 'pos' : 'neg'}">${pct(x.costo ? r / x.costo : 0, 1, true)}</small></span>${IC.flecha}</a>`; }).join('') || '<p class="muted">Sin activos.</p>'}</div>`)}`;
 }
 function vActivo(v, id) {
   const p = pos(id); if (!p) return nf(v);
-  const r = valorPos(p) - p.costo, ms = S.movs.filter(m => m.pos === id).sort((a, b) => b.fecha.localeCompare(a.fecha));
-  const xs = Array.from({ length: 12 }, (_, i) => { const d = new Date(2026, 0 + i, 1); return MESES[d.getMonth()]; });
-  v.innerHTML = `<section class="hero inv sm"><div class="hero-top"><span>${esc(p.ticker)} · ${esc(plat(p.plat).nombre)}</span></div><div class="hero-amt">${money(valorPos(p), p.moneda)}</div><div class="hero-var"><b>${money(r, p.moneda, true)} (${pct(p.costo ? r / p.costo : 0, 1, true)})</b>${p.moneda !== 'ARS' ? ' · ≈ ' + money(vArs(p)) : ''}</div></section>
-  <div class="stats4"><div><small>Unidades</small><b>${nfq.format(p.cant)}</b></div><div><small>Precio actual</small><b>${money(p.precio, p.moneda)}</b></div><div><small>Capital invertido</small><b>${money(p.costo, p.moneda)}</b></div><div><small>Rendimiento</small><b class="${r >= 0 ? 'pos' : 'neg'}">${money(r, p.moneda, true)}</b></div></div>
-  ${card(`<div class="ch"><h2>Evolución de la cotización</h2><span class="tag">simulada</span></div><div class="fig" id="fPx"></div><p class="muted small">${esc(p.nombre)} · ${esc(p.clase)} · exposición ${esc(p.expo)}. En la versión real se actualiza con fuentes de mercado.</p>`)}
-  <div class="quick"><button class="chipb" type="button" data-acc="inversion" data-plat="${p.plat}" data-pos="${p.id}" data-op="compra">${IC.invertir}Comprar más</button><button class="chipb" type="button" data-acc="inversion" data-plat="${p.plat}" data-pos="${p.id}" data-op="venta">${IC.transferir}Vender o rescatar</button></div>
-  ${card(`<h2>Historial de operaciones</h2><div class="list">${ms.map(movFila).join('') || '<p class="muted">Sin operaciones registradas en la demo.</p>'}</div>`)}`;
-  lineas($('#fPx'), xs, [{ n: p.ticker, v: serieSim(p), c: '#8068C7' }], (x, full) => full ? money(x, p.moneda) : (p.moneda === 'ARS' ? '$ ' + nf0.format(x) : nf2.format(x)));
+  const val = valorPos(p), r = val - p.costo, ms = S.movs.filter(m => m.pos === id).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const fci = p.clase === 'FCI', ppc = p.cant ? p.costo / p.cant : 0, deIol = p.origen === 'IOL' && plat(p.plat)?.vinc, cat = catDe(p);
+  const dato = (k, val2, cls = '') => `<div class="fd-r"><span>${k}</span><b class="${cls}">${val2}</b></div>`;
+  const fuente = p.precioFuente === 'precio de compra' ? '<span class="warn">sin precio actual: se usa el de compra</span>' : esc((p.precioFuente || 'manual') + (p.precioHora ? ' · ' + p.precioHora : ''));
+  v.innerHTML = `<section class="hero inv sm"><div class="hero-top"><span>${esc(p.ticker)} · ${esc(plat(p.plat).nombre)}</span></div><div class="hero-amt">${money(val, p.moneda)}</div><div class="hero-var ip-res"><span><b class="${r >= 0 ? 'up' : 'dn'}">${money(r, p.moneda, true)} (${pct(p.costo ? r / p.costo : 0, 1, true)})</b>${p.moneda !== 'ARS' ? ' · ≈ ' + money(vArs(p)) : ''}</span></div></section>
+  ${card(`<h2>${esc(p.nombre)}</h2><div class="fd">
+    ${dato('Plataforma', esc(plat(p.plat).nombre))}${dato('Tipo', esc(p.clase) + ' · ' + CAT_N[cat])}${dato('Moneda', p.moneda === 'USD' ? 'Dólares' : 'Pesos')}
+    <h3>Compra</h3>${fci ? '' : dato('Unidades', nfq.format(p.cant)) + dato('Precio promedio de compra', money(ppc, p.moneda))}${dato('Capital invertido', money(p.costo, p.moneda))}${p.fechaCompra ? dato('Fecha de compra', fd(String(p.fechaCompra).slice(0, 10))) : ''}
+    <h3>Hoy</h3>${fci ? '' : dato('Precio actual', money(p.precio, p.moneda))}${dato('Valor actual', money(val, p.moneda))}${dato('Ganancia o pérdida', money(r, p.moneda, true), r >= 0 ? 'pos' : 'neg')}${dato('Rendimiento', pct(p.costo ? r / p.costo : 0, 2, true), r >= 0 ? 'pos' : 'neg')}${dato('Precio', fuente)}
+  </div>`)}
+  <div class="quick">${!fci && !deIol ? `<button class="chipb" type="button" id="aPr">${IC.reloj}Precio de hoy</button>` : ''}${!deIol ? `<button class="chipb" type="button" id="aEd">${IC.editar || IC.plus}Corregir compra</button>` : ''}<button class="chipb" type="button" id="aCat">${IC.info}Clasificación</button></div>
+  ${!deIol ? `<div class="quick"><button class="chipb" type="button" data-acc="inversion" data-plat="${p.plat}" data-pos="${p.id}" data-op="compra">${IC.invertir}Comprar más</button><button class="chipb" type="button" data-acc="inversion" data-plat="${p.plat}" data-pos="${p.id}" data-op="venta">${IC.transferir}Vender o rescatar</button></div>` : '<p class="muted small" style="padding:0 4px">Las compras, ventas y precios de este activo vienen de IOL al actualizar.</p>'}
+  ${card(`<h2>Historial de operaciones</h2><div class="list">${ms.map(movFila).join('') || '<p class="muted">Sin operaciones registradas.</p>'}</div>`)}`;
+  $('#aPr', v)?.addEventListener('click', () => fPrecioManual(p.id));
+  $('#aEd', v)?.addEventListener('click', () => fEditarCompra(p.id));
+  $('#aCat', v).addEventListener('click', () => fClasificar(p.id));
+}
+function fEditarCompra(id) {
+  const x = pos(id); if (!x) return; const fci = x.clase === 'FCI', ppc = x.cant ? x.costo / x.cant : 0, coma = (n) => String(Math.round(n * 1e4) / 1e4).replace('.', ',');
+  form({ titulo: 'Corregir compra de ' + x.ticker, sub: 'Datos de adquisición', fin: (r) => { toast(r.titulo); render(); },
+    campos: `<div class="cfg-why">${IC.info}<span>${fci ? 'Cambiá lo que pusiste en total en este fondo. El valor de hoy no cambia.' : 'Cambiá unidades y precio promedio de compra. El precio de hoy no cambia.'}</span></div>
+      ${fci ? `<label>Capital invertido (${x.moneda === 'USD' ? 'US$' : '$'})<input name="ci" inputmode="decimal" value="${coma(x.costo)}"></label>` : `<div class="two"><label>Unidades<input name="cant" inputmode="decimal" value="${coma(x.cant)}"></label><label>Precio promedio de compra<input name="ppc" inputmode="decimal" value="${coma(ppc)}"></label></div><label>Comisiones <span class="opc">(opcional)</span><input name="com" inputmode="decimal" placeholder="0"></label>`}`,
+    validar: (d) => fci ? (num(d.ci) > 0 ? [] : [{ t: 'Ingresá el capital invertido.' }]) : (num(d.cant) > 0 && num(d.ppc) > 0 ? [] : [{ t: 'Ingresá unidades y precio promedio.' }]),
+    efecto: (d) => { const c2 = fci ? num(d.ci) : num(d.cant) * num(d.ppc) + (num(d.com) || 0), v2 = fci ? valorPos(x) : num(d.cant) * x.precio; return `capital invertido <b>${money(c2, x.moneda)}</b> · valor hoy ${money(v2, x.moneda)} · resultado <b>${money(v2 - c2, x.moneda, true)}</b>`; },
+    aplicar: (d) => { if (fci) x.costo = num(d.ci); else { x.cant = num(d.cant); x.costo = x.cant * num(d.ppc) + (num(d.com) || 0); } return { titulo: 'Compra corregida' }; } });
+}
+function fClasificar(id) {
+  const x = pos(id); if (!x) return; const auto = (() => { const c0 = x.cat; delete x.cat; const r = catDe(x); if (c0) x.cat = c0; return r; })();
+  form({ titulo: 'Clasificación de ' + x.ticker, sub: 'Renta fija, mixta o variable', fin: (r) => { toast(r.titulo); render(); },
+    campos: `<div class="cfg-why">${IC.info}<span>${auto !== 'otros' ? `Según ${x.clase === 'FCI' ? 'la categoría oficial del fondo' : 'el tipo de instrumento'}: <b>${CAT_N[auto]}</b>.` : 'No hay un dato que confirme su categoría. Elegila si la conocés (figura en el reglamento o la ficha del fondo).'}</span></div>
+      <label>Clasificación<select name="c"><option value="">Automática (${CAT_N[auto]})</option>${CAT_ORD.filter(k => k !== 'liquidez').map(k => `<option value="${k}" ${x.cat === k ? 'selected' : ''}>${CAT_N[k]}</option>`).join('')}</select></label>`,
+    validar: () => [], efecto: (d) => `${esc(x.ticker)} pasa a <b>${CAT_N[d.c || auto]}</b>`,
+    aplicar: (d) => { if (d.c) x.cat = d.c; else delete x.cat; return { titulo: 'Clasificación guardada' }; } });
 }
 function vOperaciones(v) {
   const ms = S.movs.filter(m => (['compra', 'venta'].includes(m.tipo) || m.aporte || m.retiro) && (!UI.opPlat || (m.plat || (cuenta(m.destino)?.plataforma) || (cuenta(m.cuenta)?.plataforma)) === UI.opPlat)).sort((a, b) => b.fecha.localeCompare(a.fecha));
@@ -655,16 +693,17 @@ function fInversion(d) {
     campos: `<div class="seg2" role="radiogroup"><label><input type="radio" name="op" value="compra" ${d.op !== 'venta' ? 'checked' : ''} data-redraw> Compra</label><label><input type="radio" name="op" value="venta" ${d.op === 'venta' ? 'checked' : ''} data-redraw> Venta o rescate</label></div>
       <label>Plataforma<select name="plat" data-redraw>${S.plataformas.map(p => `<option value="${p.id}" ${p.id === pl ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select></label>
       <label>Activo<select name="pos" data-redraw></select></label><div class="two nuevo" hidden><label>Instrumento<input name="nuevo" value="${esc(d.nuevo || '')}" placeholder="Ej.: SPY" maxlength="12"></label><label>Tipo<select name="clase">${CLASES.map(c => `<option>${c}</option>`).join('')}</select></label></div>
-      <label>Cantidad<input name="cant" inputmode="decimal" placeholder="0" required></label><label>Precio de compra por unidad ${S.modo === 'propio' ? '' : '<small class="muted">(DEMO)</small>'}<input name="precio" inputmode="decimal" placeholder="0"></label>
+      <label>Cantidad<input name="cant" inputmode="decimal" placeholder="0" required></label><label><span class="lpr">Precio de compra por unidad</span> ${S.modo === 'propio' ? '' : '<small class="muted">(DEMO)</small>'}<input name="precio" inputmode="decimal" placeholder="0"></label>
+      <label class="pact" hidden>Precio actual por unidad <span class="opc">(lo que vale hoy en tu plataforma)</span><input name="pact" inputmode="decimal" placeholder="Si lo dejás vacío, se usa el de compra"></label>
       <label>Comisión (opcional)<input name="comision" inputmode="decimal" placeholder="0"></label><label class="fondeo">Con qué dinero<select name="fondeo"></select></label>${fechaCampo()}`,
     validar: (x) => { const e = [], cant = num(x.cant), pr = num(x.precio), p = pos(x.pos);
-      if (x.pos === '_nuevo' && !x.nuevo.trim()) e.push({ t: 'Indicá el ticker del activo nuevo.' }); if (!(cant > 0)) e.push({ t: 'Ingresá una cantidad mayor a cero.' }); if (!(pr > 0)) e.push({ t: 'Ingresá el precio por unidad.' });
+      if (x.pos === '_nuevo' && !x.nuevo.trim()) e.push({ t: 'Indicá el ticker del activo nuevo.' }); if (x.fondeo === '_ini' && x.op !== 'venta' && !(num(x.pact) > 0)) e.push({ t: 'Sin precio actual, el valor de hoy va a ser igual al de compra. Cargalo si lo sabés.', aviso: true }); if (!(cant > 0)) e.push({ t: 'Ingresá una cantidad mayor a cero.' }); if (!(pr > 0)) e.push({ t: 'Ingresá el precio por unidad.' });
       if (x.op === 'venta' && p && cant > p.cant + 1e-9) e.push({ t: 'Supera la tenencia (' + nfq.format(p.cant) + ').' });
       if (x.op === 'compra' && cant > 0 && pr > 0 && x.fondeo !== '_ini') { const src = cuenta(x.fondeo), tot = cant * pr + (num(x.comision) || 0); if (src && tot > src.saldo + 1e-9) e.push({ t: 'Supera el disponible de ' + nombreDe(src.id) + '. Elegí aportar desde una cuenta.', aviso: true }); }
       return e; },
     efecto: (x) => { const cant = num(x.cant), pr = num(x.precio), com = num(x.comision) || 0, mon = monedaInv(x), tot = cant * pr, tk = x.pos === '_nuevo' ? x.nuevo.toUpperCase() : pos(x.pos)?.ticker;
       if (x.op === 'venta') { const p = pos(x.pos), cs = p.costo * cant / p.cant; return `${esc(tk)} −${nfq.format(cant)} · disponible en ${esc(plat(x.plat).nombre)} +${money(tot - com, mon)} · resultado realizado ${money(tot - com - cs, mon, true)}`; }
-      if (x.fondeo === '_ini') return `${esc(tk || '')} +${nfq.format(cant || 0)} a ${money(pr || 0, mon)} · tenencia que ya tenías: no mueve dinero ni cuenta como aporte`;
+      if (x.fondeo === '_ini') { const pa = num(x.pact), ci = cant * pr + com; return `${esc(tk || '')} · capital invertido <b>${money(ci, mon)}</b>${pa > 0 ? ` · valor hoy <b>${money(cant * pa, mon)}</b> · resultado <b class="${cant * pa - ci >= 0 ? 'pos' : 'neg'}">${money(cant * pa - ci, mon, true)} (${pct(ci ? (cant * pa - ci) / ci : 0, 1, true)})</b>` : ' · sin precio actual: se mostrará el de compra hasta que lo cargues o actualices con IOL'} · no mueve dinero`; }
       const src = cuenta(x.fondeo); return `${src && !src.plataforma ? 'aporte desde ' + esc(nombreDe(src.id)) + ' (sale de Finanzas) · ' : 'usa el disponible de la plataforma · '}${esc(tk || '')} +${money(tot, mon)}${com ? ' · comisión ' + money(com, mon) : ''}`; },
     aplicar: (x) => { const cant = num(x.cant), pr = num(x.precio), com = num(x.comision) || 0, mon = monedaInv(x), tot = cant * pr, cashP = S.cuentas.find(c => c.plataforma === x.plat); let p = pos(x.pos); const id = nuevoId();
       if (x.op === 'compra') {
@@ -673,9 +712,14 @@ function fInversion(d) {
         if (ini) { /* tenencia previa: suma el activo a su costo, sin mover dinero */ }
         else if (src && !src.plataforma) { src.saldo -= toArs(tot + com, mon) / (src.moneda === 'ARS' ? 1 : S.mep); S.movs.push({ id: id + 'f', fecha: x.fecha, tipo: 'transferencia', desc: 'Aporte a ' + plat(x.plat).nombre, importe: tot + com, moneda: src.moneda, cuenta: src.id, destino: cashP.id, aporte: toArs(tot + com, mon) }); }
         else cashP.saldo -= tot + com;
-        p.cant += cant; p.costo += tot + com; p.precio = pr;
+        const pa = num(x.pact), viejo = p.cant > 0;
+        p.cant += cant; p.costo += tot + com;
+        if (!ini) { p.precio = pr; p.precioFuente = 'precio de la compra'; p.precioHora = fd(x.fecha); }
+        else if (pa > 0) { p.precio = pa; p.precioFuente = 'manual'; p.precioHora = ahoraTxt(); }
+        else if (!viejo) { p.precio = pr; p.precioFuente = 'precio de compra'; p.precioHora = ''; }
+        if (ini && x.fecha && !p.fechaCompra) p.fechaCompra = x.fecha;
         if (!ini) S.movs.push({ id, fecha: x.fecha, tipo: 'compra', desc: 'Compra ' + p.ticker, importe: tot, comision: com, moneda: mon, cuenta: cashP.id, plat: x.plat, pos: p.id, cant });
-        if (ini) { UI.nuevos = new Set([x.plat]); return { id: null, simple: !!d.setup, titulo: 'Activo cargado', efecto: `${nfq.format(cant)} ${esc(p.ticker)} a ${money(pr, mon)} de precio promedio. Se sumó a tu cartera sin mover dinero. Tocá “Actualizar con IOL” para traer su precio de hoy.` }; }
+        if (ini) { UI.nuevos = new Set([x.plat]); return { id: null, simple: !!d.setup, titulo: 'Activo cargado', efecto: `${nfq.format(cant)} ${esc(p.ticker)} a ${money(pr, mon)} de precio promedio (capital ${money(tot + com, mon)}). ${pa > 0 ? `Valor de hoy: ${money(p.cant * p.precio, mon)}.` : 'Todavía sin precio actual: tocá “Actualizar con IOL” o cargalo en su ficha.'} No movió dinero.` }; }
         if (d.opor) { const o = S.oportunidades.find(y => y.id === d.opor); if (o) o.estado = 'registrada'; }
         UI.nuevos = new Set([x.plat]); return { id, simple: !!d.setup, titulo: 'Compra registrada', efecto: `${nfq.format(cant)} ${esc(p.ticker)} a ${money(pr, mon)}${com ? ' + comisión ' + money(com, mon) : ''} = costo ${money(tot + com, mon)}. ${d.setup ? (cuenta(x.fondeo)?.plataforma ? 'Se usó el disponible de la plataforma' : 'El dinero salió de ' + esc(nomCta(x.fondeo))) + ' y pasó a estar invertido: el patrimonio solo baja por la comisión.' : 'El dinero pasó a estar invertido; el patrimonio no se duplica.'}` };
       }
@@ -691,6 +735,8 @@ function fInversion(d) {
     $('.nuevo', f).hidden = sel.value !== '_nuevo';
     const p = pos(sel.value), pr = $('[name=precio]', f); if (p && (!pr.value || pr.dataset.auto)) { pr.value = String(p.precio).replace('.', ','); pr.dataset.auto = '1'; }
     $('.fondeo', f).hidden = x.op === 'venta';
+    const ini0 = x.op !== 'venta' && ($('[name=fondeo]', f).value === '_ini' || (!$('[name=fondeo]', f).value && d.setup));
+    $('.pact', f).hidden = !ini0; $('.lpr', f).textContent = ini0 ? 'Precio promedio de compra' : 'Precio de compra por unidad';
     const mon = monedaInv({ ...x, pos: sel.value }), cashP = S.cuentas.find(c => c.plataforma === x.plat), fs = $('[name=fondeo]', f), fp = fs.value;
     fs.innerHTML = (x.op !== 'venta' ? `<option value="_ini" ${fp === '_ini' || (!fp && d.setup) ? 'selected' : ''}>Ya lo tenía: carga inicial, no mueve dinero</option>` : '') + `<option value="${cashP.id}" ${fp === cashP.id ? 'selected' : ''}>Disponible en ${esc(plat(x.plat).nombre)} · ${money(cashP.saldo, cashP.moneda)}</option>` + finCuentas().filter(c => c.moneda === (mon === 'USD' ? 'USD' : 'ARS')).map(c => `<option value="${c.id}" ${c.id === fp ? 'selected' : ''}>Aportar ahora desde ${esc(nomCta(c.id))} · ${money(c.saldo, c.moneda)}</option>`).join('');
   };
@@ -1168,7 +1214,7 @@ function vLiquido(v, c) {
 function vAportes(v, c) {
   const ms = S.movs.filter(m => m.fecha.startsWith(c.mes) && (m.aporte || m.retiro)).sort((a, b) => b.fecha.localeCompare(a.fecha)), ret = ms.reduce((s, m) => s + (m.retiro || 0), 0);
   v.innerHTML = `<section class="hero inv sm"><div class="hero-top"><span>Aportado en ${mesLargo(c.mes)}</span>${ojo()}</div><div class="hero-amt">${money(c.aporteMes)}</div><div class="hero-var">Retiros ${money(ret)} · neto ${money(c.aporteMes - ret, 'ARS', true)}</div></section>
-  ${card(`<h2>Por plataforma</h2><div class="list">${c.invPlat.map(p => { const r = ms.filter(m => cuenta(m.cuenta)?.plataforma === p.id).reduce((s, m) => s + (m.retiro || 0), 0); return `<a class="row" href="#plataforma-${p.id}">${badge(p.sigla, COL_PLAT[p.id], 'xs')}<span class="rt"><b>${esc(p.nombre)}</b><small>${r ? 'Retiros ' + money(r) : 'Sin retiros'}</small></span><span class="rv"><b>${money(p.aporteMes)}</b><small>aportado</small></span>${IC.flecha}</a>`; }).join('')}</div>`)}
+  ${card(`<h2>Por plataforma</h2><div class="list">${c.invPlat.map(p => { const r = ms.filter(m => cuenta(m.cuenta)?.plataforma === p.id).reduce((s, m) => s + (m.retiro || 0), 0); return `<a class="row" href="#plataforma-${p.id}">${platBadge(p, 'xs')}<span class="rt"><b>${esc(p.nombre)}</b><small>${r ? 'Retiros ' + money(r) : 'Sin retiros'}</small></span><span class="rv"><b>${money(p.aporteMes)}</b><small>aportado</small></span>${IC.flecha}</a>`; }).join('')}</div>`)}
   ${card(`<h2>Movimientos del mes</h2><div class="list">${ms.slice(0, 3).map(movFila).join('') || '<p class="muted">Sin aportes ni retiros este mes.</p>'}</div>${ms.length ? verTodos('operaciones', 'Ver todas las operaciones') : ''}`)}
   ${card(`<h2>Qué es un aporte</h2><p class="small muted" style="margin-bottom:0">Es dinero que pasa de tus cuentas de Finanzas a una plataforma. Aumenta lo invertido, pero no es ganancia: el rendimiento se mide aparte, comparando la valuación con lo que pagaste (<a href="#cartera-rendimiento">ver cálculo</a>). Un retiro es lo inverso y tampoco es un ingreso.</p>`)}`;
 }
@@ -1294,10 +1340,10 @@ function vInversiones(v, c) {
       <div class="invh-acc"><button type="button" data-acc="transferencia" data-destino="cash-balanz">${IC.aportar}<span>Aportar</span></button><button type="button" data-acc="transferencia" data-cuenta="cash-balanz" data-destino="banco">${IC.retirar}<span>Retirar</span></button><button type="button" data-acc="inversion">${IC.invertir}<span>Operar</span></button><button type="button" data-acc="masinv">${IC.mas3}<span>Más</span></button></div></div></section>
   <div class="invsheet">
   ${card(`<div class="ch"><h2>Para invertir ahora</h2><a class="link" href="#aportes">Aportes del mes ${IC.flecha}</a></div><b class="pia">${mI(cash)}</b><p class="muted small" style="margin:2px 0 10px">Disponible sin invertir dentro de tus plataformas. Ya cuenta como Inversiones.</p>
-    <div class="pinp">${c.invPlat.map(p => `<a href="#plataforma-${p.id}">${badge(p.sigla, COL_PLAT[p.id], 'xs')}<span>${esc(p.nombre)}</span><b>${p.cc ? money(p.cc.saldo, p.cc.moneda) : '—'}</b></a>`).join('')}</div>`)}
+    <div class="pinp">${c.invPlat.map(p => `<a href="#plataforma-${p.id}">${platBadge(p, 'xs')}<span>${esc(p.nombre)}</span><b>${p.cc ? money(p.cc.saldo, p.cc.moneda) : '—'}</b></a>`).join('')}</div>`)}
   <section class="expl"><h2>Explorá tu cartera</h2><div class="chips-x">${clases.map(([k, val]) => `<a class="chipx" href="#clase-${encodeURIComponent(k)}"><span class="cxi">${IC[ICLASE[k]] || IC.inversiones}</span><span><b>${esc(k)}</b><small>${pct(val / (c.valPos || 1), 0)}</small></span></a>`).join('')}</div></section>
   <h2 class="gh2">Tus plataformas</h2>
-  ${c.invPlat.map(p => card(`<a class="pl" href="#plataforma-${p.id}"><span class="pl-head">${badge(p.sigla, COL_PLAT[p.id])}<span><b>${esc(p.nombre)}</b><small>${p.ps.length} activos · DEMO</small></span><b class="pl-total">${mI(p.total)}</b>${IC.flecha}</span>
+  ${c.invPlat.map(p => card(`<a class="pl" href="#plataforma-${p.id}"><span class="pl-head">${platBadge(p)}<span><b>${esc(p.nombre)}</b><small>${p.ps.length} activos${S.modo === 'propio' ? '' : ' · DEMO'}</small></span><b class="pl-total">${mI(p.total)}</b>${IC.flecha}</span>
     <span class="pl-grid"><span><small>Disponible</small><b>${mI(p.cash)}</b></span><span><small>Aportado</small><b>${mI(p.aportado)}</b></span><span><small>Rendimiento</small><b class="${p.res >= 0 ? 'pos' : 'neg'}">${pct(p.costo ? p.res / p.costo : 0, 1, true)}</b></span><span><small>Aportado en el mes</small><b>${mI(p.aporteMes)}</b></span></span>
     ${distBar(p.ps)}</a>`, 'pc')).join('')}
   ${card(`<h2>Historial de operaciones</h2><div class="list">${ops.slice(0, 3).map(movFila).join('')}</div>${verTodos('operaciones', 'Ver todas las operaciones')}`)}</div>`;
@@ -1345,7 +1391,7 @@ function vCartera(v, c) {
   <h3 class="gh">Desde que empezaste</h3>
   <div class="stats4 lnk"><a href="#cartera-rendimiento"><small>Capital aportado</small><b>${money(c.costoInv)}</b></a><a href="#cartera-rendimiento"><small>Valuación</small><b>${money(c.valPos)}</b></a><a href="#cartera-rendimiento"><small>Rendimiento</small><b class="${cls}">${money(c.resInv, 'ARS', true)}</b></a><a href="#cartera-rendimiento"><small>Rendimiento %</small><b class="${cls}">${pct(c.resInv / c.costoInv, 1, true)}</b></a></div>
   <p class="foot" style="text-align:left;margin:0">Sobre activos invertidos; no incluye el disponible sin invertir (${money(c.invertido - c.valPos)}). <a href="#cartera-rendimiento">Cómo se calcula</a></p>
-  <div class="grid2">${card(`<h2>Rendimiento por plataforma</h2>${divergente(c.invPlat.map(p => ({ k: p.nombre, r: p.costo ? p.res / p.costo : 0, href: 'plataforma-' + p.id })))}<div class="list" style="margin-top:8px">${c.invPlat.map(p => `<a class="row" href="#plataforma-${p.id}">${badge(p.sigla, COL_PLAT[p.id], 'xs')}<span class="rt"><b>${esc(p.nombre)}</b></span><span class="rv"><b>${money(p.val)}</b><small class="${p.res >= 0 ? 'pos' : 'neg'}">${money(p.res, 'ARS', true)}</small></span>${IC.flecha}</a>`).join('')}</div>`)}
+  <div class="grid2">${card(`<h2>Rendimiento por plataforma</h2>${divergente(c.invPlat.map(p => ({ k: p.nombre, r: p.costo ? p.res / p.costo : 0, href: 'plataforma-' + p.id })))}<div class="list" style="margin-top:8px">${c.invPlat.map(p => `<a class="row" href="#plataforma-${p.id}">${platBadge(p, 'xs')}<span class="rt"><b>${esc(p.nombre)}</b></span><span class="rv"><b>${money(p.val)}</b><small class="${p.res >= 0 ? 'pos' : 'neg'}">${money(p.res, 'ARS', true)}</small></span>${IC.flecha}</a>`).join('')}</div>`)}
   ${card(`<div class="ch"><h2>Por moneda</h2><a class="link" href="#cartera-diversificacion">Diversificación ${IC.flecha}</a></div>${barrasH(monRows, tot)}<p class="muted small">Los CEDEARs cotizan en pesos pero siguen al dólar.</p>`)}</div>
   ${card(`<h2>Rendimiento por activo</h2>${divergente(ps.map(p => ({ k: p.ticker, r: p.costo ? (valorPos(p) - p.costo) / p.costo : 0, href: 'activo-' + p.id })).sort((a, b) => b.r - a.r))}`)}
   ${card(`<h2>Por instrumento</h2><div class="g-cat"><div class="fig dn2" id="fCl"></div><div class="catl">${clRows.map(x => `<a href="#clase-${encodeURIComponent(x.k)}"><i class="dot" style="background:${x.c};justify-self:center"></i><span>${esc(x.k)}</span><b>${money(x.v)}</b><em>${pct(x.v / tot, 0)}</em></a>`).join('')}</div></div>`)}
@@ -1486,7 +1532,7 @@ function vConfigurar(v, c) {
   const k = UI.cfg || pasoActual(), P = progreso(), nuevos = UI.nuevos || new Set(); UI.nuevos = null;
   const cs = finCuentas(), cls = (id) => nuevos.has(id) ? 'nuevo' : '';
   const stepper = PASOS.map(([id, t], i) => `<button type="button" data-cfgpaso="${id}" class="st ${secEst(id) || ''} ${id === k ? 'act' : ''}"><i>${secEst(id) === 'hecho' ? IC.ok : i + 1}</i><span>${t}</span></button>`).join('');
-  const filaCta = (x) => { const e = S.entidades.find(z => z.id === x.entidad) || {}; return `<div class="row ${cls(x.id)}">${badge(e.sigla || '?', e.col || '#668CD0', 'sm')}<span class="rt"><b>${esc(e.nombre === x.nombre ? x.nombre : (e.nombre === 'Efectivo' ? x.nombre : e.nombre + ' · ' + x.nombre))}</b><small>${esc(x.detalle || '')}</small></span><span class="rv"><b>${money(x.saldo, x.moneda)}</b>${x.moneda !== 'ARS' ? `<small>≈ ${money(toArs(x.saldo, x.moneda))}</small>` : ''}</span></div>`; };
+  const filaCta = (x) => { const e = S.entidades.find(z => z.id === x.entidad) || {}; return `<div class="row ${cls(x.id)}">${entBadge(e, 'sm')}<span class="rt"><b>${esc(e.nombre === x.nombre ? x.nombre : (e.nombre === 'Efectivo' ? x.nombre : e.nombre + ' · ' + x.nombre))}</b><small>${esc(x.detalle || '')}</small></span><span class="rv"><b>${money(x.saldo, x.moneda)}</b>${x.moneda !== 'ARS' ? `<small>≈ ${money(toArs(x.saldo, x.moneda))}</small>` : ''}</span></div>`; };
   const vacio = (t) => `<p class="cfg-vacio">${t}</p>`;
   const pie = (omit) => `<div class="cfg-pie"><button type="button" class="link" id="cfgOmit">${omit}</button><button type="button" class="btn primary" id="cfgSig">Continuar ${IC.flecha}</button></div>`;
   let panel = '';
@@ -1500,7 +1546,7 @@ function vConfigurar(v, c) {
   if (k === 'inversiones') panel = S.setup.usaInv == null ? `<div class="cfg-q"><h2>¿Utilizás plataformas de inversión?</h2><p class="sub">Brokers, billeteras de inversión o exchanges. Si no usás, podés seguir y cargarlas más adelante.</p><div class="two"><button type="button" class="btn primary" id="cfgInvSi">Sí, uso</button><button type="button" class="btn" id="cfgInvNo">No, por ahora no</button></div></div>`
     : `<h2>Tus plataformas de inversión</h2><p class="sub">Registrá dónde invertís. Cada una indica cómo se puede incorporar.</p>
     ${!S.plataformas.length || UI.selOpen ? selectorHTML() : ''}
-    <div class="list cfg-lista">${c.invPlat.map(p => `<div class="row ${cls(p.id)}">${badge(p.sigla, COL_PLAT[p.id] || '#8068C7', 'sm')}<span class="rt"><b>${esc(p.nombre)} ${p.vinc ? `<i class="nv nv-v">Vinculada ${p.vinc.hora}</i>` : p.ps.length && p.ps.every(x => x.clase === 'FCI') ? '<i class="nv nv-p">Precios públicos</i>' : p.ps.some(x => x.clase === 'FCI') ? '<i class="nv nv-m">Manual + fondos automáticos</i>' : '<i class="nv nv-m">Manual</i>'}</b><small>${p.ps.length} ${p.ps.length === 1 ? 'activo' : 'activos'} · disponible ${money(p.cash)} · invertido ${money(p.costo)}</small></span><span class="rv"><b>${money(p.total)}</b><small>${p.ps.some(x => x.sinVal) ? 'sin valuación' : 'valuación'}</small></span>${!p.vinc ? `<button type="button" class="btn sm cmp" data-compra="${p.id}">${IC.plus} Compra</button>` : ''}</div>`).join('') || ''}</div>${S.plataformas.length && !UI.selOpen ? `<button type="button" class="btn addbig" id="cfgAddPlat">${IC.plus} Agregar plataforma</button>` : ''}${pie('Más adelante')}`;
+    <div class="list cfg-lista">${c.invPlat.map(p => `<div class="row ${cls(p.id)}">${platBadge(p, 'sm')}<span class="rt"><b>${esc(p.nombre)} ${p.vinc ? `<i class="nv nv-v">Vinculada ${p.vinc.hora}</i>` : p.ps.length && p.ps.every(x => x.clase === 'FCI') ? '<i class="nv nv-p">Precios públicos</i>' : p.ps.some(x => x.clase === 'FCI') ? '<i class="nv nv-m">Manual + fondos automáticos</i>' : '<i class="nv nv-m">Manual</i>'}</b><small>${p.ps.length} ${p.ps.length === 1 ? 'activo' : 'activos'} · disponible ${money(p.cash)} · invertido ${money(p.costo)}</small></span><span class="rv"><b>${money(p.total)}</b><small>${p.ps.some(x => x.sinVal) ? 'sin valuación' : 'valuación'}</small></span>${!p.vinc ? `<button type="button" class="btn sm cmp" data-compra="${p.id}">${IC.plus} Compra</button>` : ''}</div>`).join('') || ''}</div>${S.plataformas.length && !UI.selOpen ? `<button type="button" class="btn addbig" id="cfgAddPlat">${IC.plus} Agregar plataforma</button>` : ''}${pie('Más adelante')}`;
   if (k === 'metas') panel = `<h2>¿Querés crear un objetivo?</h2><p class="sub">Es opcional: lo podés hacer ahora o cuando quieras.</p>
     <div class="cfg-why">${IC.meta}<span>El dinero de una meta puede salir del <b>excedente líquido</b> de cada mes, de tus <b>inversiones</b> o de una <b>combinación</b>, según lo que elijas.</span></div>
     <div class="chipsx">${[['Comprar un automóvil', 'USD'], ['Comprar una notebook', 'ARS'], ['Ahorrar para una vivienda', 'USD'], ['Crear una reserva', 'ARS']].map(([t, m]) => `<button type="button" data-metaej="${esc(t)}" data-mmon="${m}" class="chipm">${t}</button>`).join('')}</div>
@@ -1556,9 +1602,9 @@ function vInicioPropio(v, c) {
   ${dolarCard()}
   ${card(`<div class="ch"><h2>Acciones rápidas</h2></div><div class="acc">${ACC.slice(0, 4).map(([id, t, ic]) => `<button class="accb acc-${id}" type="button" data-acc="${id}">${ic}<span>${t}</span></button>`).join('')}</div>`, 'h-acc')}
   ${c.egresos || c.sm.ingresos ? card(`<div class="ch"><h2>Resumen de ${mesLargo(c.mes)}</h2><a class="link" href="#analisis-gastos">Ver gastos ${IC.flecha}</a></div><div class="duo"><a class="kpi eg" href="#medios-${c.mes}"><small>Egresos</small><b>${money(c.egresos)}</b></a><a class="kpi dsp" href="#disponible"><small>Disponible</small><b>${money(c.disponible)}</b></a></div>`) : card(`<div class="ch"><h2>Resumen de ${mesLargo(c.mes)}</h2></div><div class="estvac">${IC.movimientos}<span><b>Todavía no registraste movimientos este mes</b><small>Cuando cargues tu primer gasto o ingreso, acá vas a ver egresos, disponible y categorías.</small></span><button type="button" class="btn sm" data-acc="gasto">Registrar gasto</button></div>`)}
-  <div class="grid2 hgrid">${card(`<div class="ch"><h2>Tu dinero</h2><b>${money(c.liquido)}</b></div><div class="list">${finCuentas().map(x => { const e = S.entidades.find(z => z.id === x.entidad) || {}; return `<div class="row">${badge(e.sigla || '?', e.col || '#668CD0', 'sm')}<span class="rt"><b>${esc(e.nombre === 'Efectivo' || e.nombre === x.nombre ? x.nombre : e.nombre)}</b><small>${esc(x.detalle || '')}</small></span><span class="rv"><b>${money(x.saldo, x.moneda)}</b></span></div>`; }).join('') || '<p class="muted small">Sin cuentas.</p>'}</div>`)}
+  <div class="grid2 hgrid">${card(`<div class="ch"><h2>Tu dinero</h2><b>${money(c.liquido)}</b></div><div class="list">${finCuentas().map(x => { const e = S.entidades.find(z => z.id === x.entidad) || {}; return `<div class="row">${entBadge(e, 'sm')}<span class="rt"><b>${esc(e.nombre === 'Efectivo' || e.nombre === x.nombre ? x.nombre : e.nombre)}</b><small>${esc(x.detalle || '')}</small></span><span class="rv"><b>${money(x.saldo, x.moneda)}</b></span></div>`; }).join('') || '<p class="muted small">Sin cuentas.</p>'}</div>`)}
   ${card(`<div class="ch"><h2>Tarjetas</h2><b>${c.deudaTarj ? '−' + money(c.deudaTarj) : ''}</b></div><div class="list">${S.tarjetas.map(t => `<div class="row">${badge(SIG_RED[t.red] || 'TC', COL_RED[t.red] || '#668CD0', 'sm')}<span class="rt"><b>${esc(t.nombre + ' · ' + t.emisor)}</b><small>Cierra ${fd(t.cierre)} · vence ${fd(t.vence)}</small></span><span class="rv"><b>${money(resumenTarjeta(t).deuda)}</b></span></div>`).join('') || '<p class="muted small">Sin tarjetas cargadas.</p>'}</div>`)}
-  ${card(`<div class="ch"><h2>Inversiones</h2><b>${money(c.invertido)}</b></div><div class="list">${c.invPlat.map(p => `<div class="row">${badge(p.sigla, COL_PLAT[p.id] || '#8068C7', 'sm')}<span class="rt"><b>${esc(p.nombre)} ${p.vinc ? `<i class="nv nv-v">Vinculada ${p.vinc.hora}</i>` : ''}</b><small>${p.ps.map(x => esc(x.ticker)).join(', ') || 'Sin activos'} · disponible ${money(p.cash)}</small></span><span class="rv"><b>${money(p.total)}</b></span></div>`).join('') || '<p class="muted small">Sin plataformas cargadas.</p>'}</div>`)}
+  ${card(`<div class="ch"><h2>Inversiones</h2><b>${money(c.invertido)}</b></div><div class="list">${c.invPlat.map(p => `<div class="row">${platBadge(p, 'sm')}<span class="rt"><b>${esc(p.nombre)} ${p.vinc ? `<i class="nv nv-v">Vinculada ${p.vinc.hora}</i>` : ''}</b><small>${p.ps.map(x => esc(x.ticker)).join(', ') || 'Sin activos'} · disponible ${money(p.cash)}</small></span><span class="rv"><b>${money(p.total)}</b></span></div>`).join('') || '<p class="muted small">Sin plataformas cargadas.</p>'}</div>`)}
   ${card(`<div class="ch"><h2>Tus metas</h2></div>${S.metas.map(metaFila).join('') || '<p class="muted small">Sin metas.</p>'}`)}</div>
   ${omit.length ? card(`<div class="estvac">${IC.alerta}<span><b>Te queda por configurar: ${omit.map(x => x[1]).join(', ')}</b><small>Lo podés completar cuando quieras.</small></span><a class="btn sm" href="#configurar">Configurar</a></div>`) : ''}
   <p class="foot">Datos cargados por vos · guardados solo en este celular.</p>`;
@@ -1695,7 +1741,7 @@ const estChip = (e) => `<i class="nv ${EST[e][1]}">${EST[e][0]}</i>`;
 
 function selectorHTML() {
   const ya = (p) => S.plataformas.some(x => x.tipoCat === p.id);
-  const fila = (p) => `<button type="button" class="sl-row" data-ficha="${p.id}">${badge(p.sg, p.col, 'sm')}<span class="sl-t"><b>${p.n}</b><small>${p.d}</small></span>${ya(p) ? '<i class="nv nv-v">Agregada</i>' : estChip(p.est)}<span class="sl-go">${p.impl ? 'Vincular' : 'Ver'}${IC.flecha}</span></button>`;
+  const fila = (p) => `<button type="button" class="sl-row" data-ficha="${p.id}">${marca(p.n, p.sg, 'sm', true)}<span class="sl-t"><b>${p.n}</b><small>${p.d}</small></span>${ya(p) ? '<i class="nv nv-v">Agregada</i>' : estChip(p.est)}<span class="sl-go">${p.impl ? 'Vincular' : 'Ver'}${IC.flecha}</span></button>`;
   const q = (UI.selQ || '').trim().toLowerCase(), m = (p) => !q || p.n.toLowerCase().includes(q);
   const grupo = (t, arr) => { const a = arr.filter(m); return a.length ? `<div class="sl-g"><h4>${t}</h4>${a.map(fila).join('')}</div>` : ''; };
   const resto = PLATAFORMAS.filter(p => p.g !== 'top');
@@ -1732,7 +1778,7 @@ function fFicha(id) {
     : p.est === 'pend' ? 'Todavía no confirmamos una vía oficial. Mientras tanto se carga a mano, sin conectar nada.'
     : 'No hay una vía oficial para vincular. Se carga a mano, sin conectar nada.';
   hoja(cab(p.n, p.banco ? 'Banco' : p.g === 'bil' ? 'Billetera' : 'Plataforma de inversión') + `<div class="vbody">
-    <div class="vhero">${badge(p.sg, p.col)}<div><b>${p.n}</b><span class="fi-est">${estChip(p.est)}</span></div></div>
+    <div class="vhero">${marca(p.n, p.sg, '', true)}<div><b>${p.n}</b><span class="fi-est">${estChip(p.est)}</span></div></div>
     <div class="fi-sec"><h4>Qué verificamos</h4><ul class="vlist">${p.ver.map(t => `<li>${IC.ok}<span>${t}</span></li>`).join('')}</ul></div>
     <div class="cfg-why">${IC.info}<span><b>Cómo se incorpora:</b> ${como}</span></div></div>
     <div class="actions vpie">${acc}</div>`, (s) => {
@@ -1763,7 +1809,7 @@ function fVincular(id, paso = 1, st = {}) {
   const G = GUIAS[id], dots = `<div class="vsteps">${[1, 2, 3, 4].map(i => `<i class="${i < paso ? 'ok' : i === paso ? 'on' : ''}"></i>`).join('')}<span>Paso ${paso} de 4</span></div>`;
   let body = '', pie = '';
   if (paso === 1) {
-    body = `<div class="vhero">${badge(id === 'iol' ? 'IOL' : 'BX', id === 'iol' ? '#2E5EA8' : '#1F7A6B')}<div><b>¿Por qué vincular ${G.n}?</b><small>Es opcional. Sin vincular, la cargás a mano.</small></div></div>
+    body = `<div class="vhero">${marca(id === 'iol' ? 'IOL' : 'BingX', '', '', true)}<div><b>¿Por qué vincular ${G.n}?</b><small>Es opcional. Sin vincular, la cargás a mano.</small></div></div>
       <ul class="vlist">${G.porque.map(t => `<li>${IC.ok}<span>${t}</span></li>`).join('')}</ul><div class="vaviso">${IC.alerta}<span>${G.aviso}</span></div>`;
     pie = `<button class="btn" type="button" id="vManual">Cargar a mano</button><button class="btn primary" type="button" id="vSig">Vincular ${G.n}</button>`;
   } else if (paso === 2 && id === 'iol') {
@@ -1912,7 +1958,7 @@ async function actualizarFondos(forzar) {
   if (!S || !S.posiciones.some(p => p.clase === 'FCI' && p.fondo)) return;
   if (!forzar && S.fciTs && Date.now() - S.fciTs < 6 * 3600e3) return;
   const L = await cargarFCI(); if (!L.length) return; let n = 0;
-  S.posiciones.forEach(p => { if (p.clase === 'FCI' && p.fondo) { const f = L.find(z => z.fondo === p.fondo); if (f) { p.precio = f.vcp; p.precioFuente = 'cuotaparte'; p.precioHora = fFecha(f.fecha); n++; } } });
+  S.posiciones.forEach(p => { if (p.clase === 'FCI' && p.fondo) { const f = L.find(z => z.fondo === p.fondo); if (f) { p.precio = f.vcp; p.precioFuente = 'cuotaparte'; p.precioHora = fFecha(f.fecha); if (!p.fciTipo) p.fciTipo = f.tipo; n++; } } });
   S.fciTs = Date.now(); if (n) { guardar(); render(); }
 }
 const sinTilde = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -1957,7 +2003,7 @@ function fFondo(platN = 'Balanz') {
       if (!p) { p = { id: 'pl' + uid(), nombre: nom, sigla: cat0 ? cat0.sg : siglaDe(nom), moneda: 'ARS', tipoCat: cat0 ? cat0.id : 'fci' }; S.plataformas.push(p); COL_PLAT[p.id] = cat0 ? cat0.col : '#5E6B85'; S.cuentas.push({ id: 'cash-' + p.id, nombre: 'Disponible en ' + nom, plataforma: p.id, moneda: 'ARS', saldo: 0 }); }
       const mo = fciUsd(z.fondo) ? 'USD' : 'ARS', v = num(x.vh), g = ganFci(x);
       const tk = x.tk.trim().toUpperCase().replace(/\s+/g, '');
-      S.posiciones.push({ id: 'ps' + uid(), plat: p.id, ticker: tk, nombre: z.fondo, fondo: z.fondo, clase: 'FCI', expo: mo === 'USD' ? 'Dólares' : 'Pesos', moneda: mo, cant: v / z.vcp, precio: z.vcp, costo: Math.round((v - g) * 100) / 100, origen: 'manual', precioFuente: 'cuotaparte', precioHora: fFecha(z.fecha) });
+      S.posiciones.push({ id: 'ps' + uid(), plat: p.id, ticker: tk, nombre: z.fondo, fondo: z.fondo, clase: 'FCI', expo: mo === 'USD' ? 'Dólares' : 'Pesos', moneda: mo, cant: v / z.vcp, precio: z.vcp, costo: Math.round((v - g) * 100) / 100, origen: 'manual', precioFuente: 'cuotaparte', precioHora: fFecha(z.fecha), fciTipo: z.tipo });
       S.fciTs = Date.now(); return { ids: [p.id], titulo: 'Fondo agregado', toast: 'Fondo agregado · se actualiza a diario' }; } });
   const q = $('[name=q]', f), res = $('#fciRes', f), sel = $('#fciSel', f), hid = $('[name=f]', f);
   const elegir = (n) => { hid.value = n; sel.hidden = false; sel.innerHTML = `<b>${esc(n)}</b><small>${fciUsd(n) ? 'Fondo en dólares: cargá los valores en US$' : 'Fondo en pesos'}</small>`; res.innerHTML = '';
@@ -2040,7 +2086,7 @@ async function correrIOL(cred, s, primera) {
   } catch (e) { if (go) { go.disabled = false; go.textContent = primera ? 'Vincular y traer mi cartera' : 'Actualizar'; } msg(e.message || String(e)); }
 }
 function fVincularIOL() {
-  hoja(cab('Vincular IOL', 'Antes de empezar') + `<div class="vbody"><div class="vhero">${badge('IOL', '#2E5EA8')}<div><b>¿Qué hace la vinculación?</b><small>Es opcional. Sin vincular, la cargás a mano.</small></div></div>
+  hoja(cab('Vincular IOL', 'Antes de empezar') + `<div class="vbody"><div class="vhero">${marca('IOL', 'IOL', '', true)}<div><b>¿Qué hace la vinculación?</b><small>Es opcional. Sin vincular, la cargás a mano.</small></div></div>
     <ul class="vlist"><li>${IC.ok}<span>Trae tu cartera y tus saldos de IOL.</span></li><li>${IC.ok}<span>Trae los precios de acciones, CEDEARs y bonos, también para lo que tengas en otros brokers.</span></li><li>${IC.ok}<span>Solo consulta: nunca compra, vende ni transfiere.</span></li></ul>
     <div class="vaviso">${IC.alerta}<span>IOL no ofrece acceso de solo lectura. Por eso tu contraseña <b>nunca se guarda</b>: la escribís cuando querés actualizar, va solo a IOL y se descarta. Tu usuario sí queda recordado.</span></div></div>
     <div class="actions vpie"><button class="btn" type="button" id="vManual">Cargar a mano</button><button class="btn primary" type="button" id="vSig">Continuar</button></div>`, (s) => {
@@ -2058,32 +2104,66 @@ function fDesvincular(pid) {
 }
 
 /* ---------- Inversiones ---------- */
+/* clasificación: solo con dato verificable (tipo de instrumento o categoría oficial del fondo); si no, "Sin clasificar" */
+const CAT_N = { fija: 'Renta fija', mixta: 'Renta mixta', variable: 'Renta variable', cripto: 'Cripto', liquidez: 'Dólares disponibles', otros: 'Sin clasificar' };
+const CAT_ORD = ['fija', 'mixta', 'variable', 'cripto', 'liquidez', 'otros'];
+const FCI_TIPO_CAT = { 'Money market': 'fija', 'Renta fija': 'fija', 'Renta variable': 'variable', 'Renta mixta': 'mixta' };
+const FCI_CONOCIDOS = { IOLCAMA: 'fija', IOLDOLD: 'fija', IOLPORA: 'mixta' }; // según IOL: renta fija pesos, renta fija dólares, renta mixta
+function catDe(x) {
+  if (x.cat && CAT_N[x.cat]) return x.cat;
+  if (x.bxCuenta || x.rinde || ['Cripto', 'Stablecoin'].includes(x.clase)) return 'cripto';
+  if (['Bono', 'ON', 'Letra'].includes(x.clase)) return 'fija';
+  if (['Acción', 'CEDEAR', 'ETF'].includes(x.clase)) return 'variable';
+  if (x.ticker === 'USD' && x.clase === 'Otro') return 'liquidez';
+  if (x.clase === 'FCI') { const t = x.fciTipo || (FCI_LISTA || []).find(z => z.fondo === x.fondo)?.tipo; if (t && FCI_TIPO_CAT[t]) return FCI_TIPO_CAT[t]; if (FCI_CONOCIDOS[x.ticker]) return FCI_CONOCIDOS[x.ticker]; }
+  return 'otros';
+}
+const resTxt = (r, base, mon = 'ARS') => `<small class="${r >= 0 ? 'st-ok' : 'st-neg'}">${money(r, mon, true)} (${pct(base ? r / base : 0, 1, true)})</small>`;
 function vInversionesPropio(v, c) {
   const val = S.posiciones.reduce((s, p) => s + vArs(p), 0), cost = S.posiciones.reduce((s, p) => s + cArs(p), 0), res = val - cost;
   const iolP = S.plataformas.find(p => p.tipoCat === 'iol' && p.vinc), AV = avisosUI(alertas(c).filter(a => a.uni === 'inv'), 'inv');
   const viejo = !S.iolTs || Date.now() - S.iolTs > 24 * 3600e3;
-  const chip = (p) => p.vinc || (p.tipoCat === 'bingx' && S.bxConn) ? `<i class="nv nv-v">${p.tipoCat === 'bingx' && S.bxConn && !S.bxConn.guardada ? 'Importada' : 'Vinculada'}</i>` : p.ps.length && p.ps.every(x => x.clase === 'FCI') ? '<i class="nv nv-p">Precios públicos</i>' : p.ps.some(x => x.clase === 'FCI') ? '<i class="nv nv-m">Manual + fondos automáticos</i>' : '<i class="nv nv-m">Carga manual</i>';
-  const pf = (v, m) => (m === 'USD' ? 'US$ ' : '$ ') + v.toLocaleString('es-AR', { maximumFractionDigits: v < 1000 ? 4 : 0, minimumFractionDigits: v < 1000 && v % 1 ? 2 : 0 });
-  const fila = (x) => { const r = vArs(x) - cArs(x), pc = x.cant ? x.costo / x.cant : 0, nm = x.ticker && x.ticker !== 'FCI' ? x.ticker : x.nombre, fu = x.moneda === 'USD' && x.clase === 'FCI', man = !(iolP && x.plat === iolP.id) && x.clase !== 'FCI';
-    if (x.bxCuenta) { const g = vArs(x) - cArs(x); return `<div class="row ipos" data-k="usdt bingx ${esc(sinTilde(BX_CUENTAS[x.bxCuenta] || x.nombre))}">${badge('₮', '#1F7A6B', 'sm')}<span class="rt"><b>${esc(BX_CUENTAS[x.bxCuenta] || x.nombre)}<em class="cl">USDT</em></b><small>${usd(x.cant)} USDT · desde la conexión ${usd(x.costo)} USDT</small><small class="src">Dato de ${esc(x.precioHora || 'BingX')}</small></span><span class="rv"><b>${money(x.cant, 'USD')}</b><small class="pl-ars">≈ ${money(vArs(x))}</small><small class="${x.cant - x.costo >= 0 ? "st-ok" : "st-neg"}">${money(x.cant - x.costo, 'USD', true)}</small></span></div>`; }
-    if (x.rinde) { const g = x.cant - x.rinde.base; return `<div class="row ipos" data-k="usdt ${esc(sinTilde(x.ticker + ' ' + x.nombre))}">${badge('₮', COL_PLAT[x.plat] || '#1F7A6B', 'sm')}<span class="rt"><b>${esc(x.nombre)}<em class="cl">estimado</em></b><small>capital ${usd(x.rinde.base)} USDT · tasa ${x.rinde.apr}% anual · desde ${x.rinde.desde.split('-').reverse().join('/')}</small><small class="src">Hoy ${usd(x.cant, 4)} USDT · rendimiento estimado +${usd(g, 4)} USDT</small></span><span class="rv"><b>${money(x.cant, 'USD')}</b><small class="pl-ars">≈ ${money(vArs(x))}</small><small class="st-ok">${money(x.cant - x.rinde.base, 'USD', true)}</small></span></div>`; }
-    return `<div class="row ipos" data-k="${esc(sinTilde(x.ticker + ' ' + x.nombre + ' ' + x.clase))}" ${man ? `data-pman="${x.id}" role="button" tabindex="0"` : ''}>${badge(x.ticker && x.ticker !== 'FCI' ? x.ticker.slice(0, 4) : 'FCI', COL_PLAT[x.plat] || '#8068C7', 'sm')}<span class="rt"><b>${esc(nm)}<em class="cl">${esc(x.clase)}</em></b>${nm !== x.nombre ? `<small class="nmf">${esc(x.nombre)}</small>` : ''}<small>${x.clase === 'FCI' ? `invertiste ${money(x.costo, x.moneda)}` : `${nfq.format(x.cant)} u. · compra ${pf(pc, x.moneda)} · hoy <span class="pnow ${UI.flash ? 'flash' : ''}">${pf(x.precio || 0, x.moneda)}</span>`}</small><small class="src">Precio: ${x.precioFuente || 'manual'}${x.precioHora ? ' · ' + x.precioHora : ''}</small></span>${fu ? `<span class="rv"><b>${money(valorPos(x), 'USD')}</b><small class="pl-ars">≈ ${money(vArs(x))}</small><small class="${valorPos(x) - x.costo >= 0 ? 'st-ok' : 'neg'}">${money(valorPos(x) - x.costo, 'USD', true)} (${pct(x.costo ? (valorPos(x) - x.costo) / x.costo : 0, 1, true)})</small></span>` : `<span class="rv"><b>${money(vArs(x))}</b><small class="${r >= 0 ? 'st-ok' : 'neg'}">${r >= 0 ? '+' : ''}${money(r)} (${pct(cArs(x) ? r / cArs(x) : 0, 1, true)})</small></span>`}</div>`; };
+  if (!FCI_LISTA && !UI.fciPedida && S.posiciones.some(x => x.clase === 'FCI' && x.fondo && !x.fciTipo)) { UI.fciPedida = true; cargarFCI().then(L => { let n = 0; S.posiciones.forEach(x => { const f = x.clase === 'FCI' && x.fondo && L.find(z => z.fondo === x.fondo); if (f && !x.fciTipo) { x.fciTipo = f.tipo; n++; } }); if (n) { guardar(); render(); } }); }
+  S.posiciones.forEach(x => { if (x.origen === 'manual' && x.clase !== 'FCI' && !x.precioFuente && !x.bxCuenta && !x.rinde && x.cant > 0 && Math.abs(x.precio * x.cant - x.costo) < 0.01) x.precioFuente = 'precio de compra'; });
+  UI.abiertos = UI.abiertos || new Set();
+  const ab = (k) => UI.abiertos.has(k) ? 'open' : '';
+  const enUsd = (p) => (p.moneda === 'USD' || p.tipoCat === 'bingx') && S.mep;
+  const chip = (p) => p.vinc || (p.tipoCat === 'bingx' && S.bxConn) ? `<i class="nv nv-v">${p.tipoCat === 'bingx' && S.bxConn && !S.bxConn.guardada ? 'Importada' : 'Vinculada'}</i>` : '';
+  const fila = (x) => { const k = esc(sinTilde(x.ticker + ' ' + x.nombre + ' ' + x.clase + ' ' + (x.bxCuenta ? 'usdt bingx ' + (BX_CUENTAS[x.bxCuenta] || '') : '')));
+    if (x.bxCuenta || x.rinde) { const base = x.rinde ? x.rinde.base : x.costo, nm = x.bxCuenta ? (BX_CUENTAS[x.bxCuenta] || x.nombre) : x.nombre;
+      return `<div class="row ipos" data-k="${k}">${badge('₮', '#1F7A6B', 'sm')}<span class="rt"><b class="ell">${esc(nm)}<em class="cl">${x.rinde ? 'estimado' : 'USDT'}</em></b><small>${esc(x.precioHora ? 'Dato de ' + x.precioHora : x.rinde ? 'tasa ' + x.rinde.apr + '% anual' : '')}</small></span><span class="rv"><b>${money(x.cant, 'USD')}</b><small class="pl-ars">≈ ${money(vArs(x))}</small>${resTxt(x.cant - base, base, 'USD')}</span></div>`; }
+    const nm = x.ticker && x.ticker !== 'FCI' ? x.ticker : x.nombre, sinCot = x.precioFuente === 'precio de compra';
+    const der = x.moneda === 'USD' ? `<b>${money(valorPos(x), 'USD')}</b><small class="pl-ars">≈ ${money(vArs(x))}</small>${resTxt(valorPos(x) - x.costo, x.costo, 'USD')}` : `<b>${money(vArs(x))}</b>${resTxt(vArs(x) - cArs(x), cArs(x))}`;
+    return `<a class="row ipos" data-k="${k}" href="#activo-${x.id}">${badge(x.ticker && x.ticker !== 'FCI' ? x.ticker.slice(0, 4) : 'FCI', colorDe(plat(x.plat)?.nombre, true), 'sm')}<span class="rt"><b class="ell">${esc(nm)}<em class="cl">${esc(x.clase)}</em></b>${nm !== x.nombre ? `<small class="nmf">${esc(x.nombre)}</small>` : ''}${sinCot ? '<small class="warn">Sin precio actual: muestra el de compra</small>' : ''}</span><span class="rv">${der}</span>${IC.flecha}</a>`; };
+  const grupo = (p, cat, xs) => { const vv = xs.reduce((s, x) => s + vArs(x), 0), cc = xs.reduce((s, x) => s + cArs(x), 0), kk = p.id + ':' + cat;
+    return `<details class="icat" data-ab="${kk}" ${ab(kk)}><summary><span class="ic-t"><b>${CAT_N[cat]}</b><small>${xs.length} ${xs.length === 1 ? 'activo' : 'activos'}</small></span><span class="ic-v"><b>${money(vv)}</b>${resTxt(vv - cc, cc)}</span><span class="chev">${IC.flecha}</span></summary><div class="list">${xs.map(fila).join('')}</div></details>`; };
+  const plataforma = (p) => { const cats = CAT_ORD.map(k => [k, p.ps.filter(x => catDe(x) === k)]).filter(z => z[1].length), kk = 'pl:' + p.id;
+    const tot = enUsd(p) ? `<b>${money(p.total / S.mep, 'USD')}</b><small class="pl-ars">≈ ${money(p.total)}</small>` : `<b>${money(p.total)}</b>`;
+    return `<details class="card pc ipl" data-ab="${kk}" ${ab(kk)}><summary class="ip-h">${platBadge(p)}<span class="ip-n"><b>${esc(p.nombre)} ${chip(p)}</b><small>${p.ps.length} ${p.ps.length === 1 ? 'activo' : 'activos'}</small></span><span class="ip-v">${tot}${p.ps.length ? resTxt(p.res, p.costo) : ''}</span><span class="chev">${IC.flecha}</span></summary>
+      <div class="ip-body">${p.vinc && p.tipoCat === 'iol' ? `<button type="button" class="link desv" data-desv="${p.id}">Desvincular IOL</button>` : ''}${Math.abs(p.cash) > 0.5 ? `<div class="ip-disp"><span>Disponible sin invertir</span><b>${enUsd(p) ? money(p.cash / S.mep, 'USD') : money(p.cash)}</b></div>` : ''}
+      ${cats.map(([k, xs]) => grupo(p, k, xs)).join('') || '<p class="muted small">Sin activos todavía.</p>'}<a class="link ip-ver" href="#plataforma-${p.id}">Ver ficha de ${esc(p.nombre)} ${IC.flecha}</a></div></details>`; };
+  const porCat = CAT_ORD.map(k => { const xs = S.posiciones.filter(x => catDe(x) === k); return [k, xs.reduce((s, x) => s + vArs(x), 0), xs.reduce((s, x) => s + cArs(x), 0), xs.length]; }).filter(z => z[3]);
   const barra = iolP ? `<button type="button" class="nstrip ${viejo ? 'w' : 'ok'} iolbar" id="iolAct">${IC.reloj}<span>${S.iolHora ? 'Precios de IOL: ' + S.iolHora + ' · ' + hace(S.iolTs) : 'Precios de IOL sin actualizar'}</span><b class="iolgo">${iolActiva() ? 'Actualizar' : 'Actualizar con IOL'}</b></button>` : AV.strip;
   v.innerHTML = `${tickerReal()}<section class="hero inv invh ${AV.chip ? 'conaviso' : ''}"><div class="hero-top"><span class="ht-l">Tenencia total</span><span class="hero-tools">${AV.chip}${ojo()}</span></div><span class="hero-amt">${money(c.invertido)}</span>
-    <div class="ip-res"><span>Resultado de lo invertido <b class="${res >= 0 ? 'up' : 'dn'}">${res >= 0 ? '+' : ''}${money(res)} (${pct(cost ? res / cost : 0, 1, true)})</b></span><small>No cuenta los aportes: solo la diferencia entre lo que pagaste y lo que vale hoy.</small></div></section>
+    <div class="ip-res"><span>Resultado de lo invertido <b class="${res >= 0 ? 'up' : 'dn'}">${res >= 0 ? '+' : ''}${money(res)} (${pct(cost ? res / cost : 0, 1, true)})</b></span><small>Valor de hoy menos lo que pagaste. No cuenta los aportes.</small></div></section>
   <div class="invsheet">
   ${barra}
-  <p class="fuentes">${IC.info}<span>Acciones, CEDEARs y bonos: IOL, cuando actualizás · fondos: cuotaparte diaria · dólares a pesos: ${(CASAS.find(z => z[0] === refDolar()) || [, 'MEP'])[1]} del día.</span></p>
-  ${S.posiciones.length > 3 ? `<label class="ibus">${IC.lupa || ''}<input id="invBus" type="search" autocomplete="off" placeholder="Buscar por ticker (ej.: BCAHA, GGAL, USDT)"></label><p class="muted small" id="invBusNo" hidden>Ningún activo coincide con esa búsqueda.</p>` : ''}
-  ${c.invPlat.map(p => card(`<div class="ip-h">${badge(p.sigla, COL_PLAT[p.id] || '#8068C7')}<span><b>${esc(p.nombre)} ${chip(p)}</b><small>disponible ${(p.moneda === 'USD' || p.tipoCat === 'bingx') && S.mep ? money(p.cash / S.mep, 'USD') : money(p.cash)}</small></span>${(p.moneda === 'USD' || p.tipoCat === 'bingx') && S.mep ? `<b class="pl-total usd">${money(p.total / S.mep, 'USD')}<small class="pl-ars">≈ ${money(p.total)}</small></b>` : `<b class="pl-total">${money(p.total)}</b>`}</div>${p.vinc && p.tipoCat === 'iol' ? `<button type="button" class="link desv" data-desv="${p.id}">Desvincular IOL</button>` : ''}<div class="list">${p.ps.map(fila).join('') || '<p class="muted small">Sin activos todavía.</p>'}</div>`, 'pc')).join('')}
+  ${porCat.length ? card(`<div class="ch"><h2>Balance de inversiones</h2></div><div class="bal">
+    <div class="bal-h"><span></span><small>Invertido</small><small>Hoy</small></div>
+    ${porCat.map(([k, vv, cc]) => `<div class="bal-r"><span><b>${CAT_N[k]}</b>${resTxt(vv - cc, cc)}</span><span>${money(cc)}</span><b>${money(vv)}</b></div>`).join('')}
+    <div class="bal-r tot"><span><b>Total</b>${resTxt(val - cost, cost)}</span><span>${money(cost)}</span><b>${money(val)}</b></div></div>
+    <p class="muted small bal-n">En pesos, con dólares al ${(CASAS.find(z => z[0] === refDolar()) || [, 'MEP'])[1]} del día. Lo no invertido de cada plataforma va aparte.</p>`) : ''}
+  ${S.posiciones.length > 3 ? `<label class="ibus"><input id="invBus" type="search" autocomplete="off" placeholder="Buscar por ticker (ej.: BCAHA, GGAL, USDT)"></label><p class="muted small" id="invBusNo" hidden>Ningún activo coincide con esa búsqueda.</p>` : ''}
+  ${c.invPlat.map(plataforma).join('')}
   <button type="button" class="btn addbig" id="ipAdd">${IC.plus} Agregar plataforma</button>
-  ${S.bxDemoVisto ? `<a class="bxlink" href="#bingx-demo">${badge('BX', '#1F7A6B', 'xs')} Ver la simulación de BingX <span class="tag demo">DEMO</span></a>` : ''}</div>`;
+  </div>`;
   UI.flash = false; enlazarTicker();
+  $$('details[data-ab]', v).forEach(d => d.addEventListener('toggle', () => { if ($('#invBus', v)?.value.trim()) return; d.open ? UI.abiertos.add(d.dataset.ab) : UI.abiertos.delete(d.dataset.ab); }));
   $('#iolAct')?.addEventListener('click', () => fActualizarIOL(false)); $('#ipAdd').addEventListener('click', fAgregarPlataforma);
   $$('[data-desv]', v).forEach(b => b.addEventListener('click', () => fDesvincular(b.dataset.desv)));
-  $$('[data-pman]', v).forEach(b => b.addEventListener('click', () => fPrecioManual(b.dataset.pman)));
   $('#invBus', v)?.addEventListener('input', (e) => { const q = sinTilde(e.target.value).trim().split(/\s+/).filter(Boolean); let n = 0;
-    $$('.pc', v).forEach(cd => { let k = 0; $$('.ipos', cd).forEach(r => { const ok = q.every(w => (r.dataset.k || '').includes(w)); r.hidden = !ok; if (ok) k++; }); cd.hidden = q.length > 0 && k === 0; n += k; });
+    $$('.ipl', v).forEach(cd => { let k = 0; $$('.icat', cd).forEach(g => { let kg = 0; $$('.ipos', g).forEach(r => { const ok = q.every(w => (r.dataset.k || '').includes(w)); r.hidden = !ok; if (ok) kg++; }); g.hidden = q.length > 0 && kg === 0; if (q.length) g.open = kg > 0; else g.open = UI.abiertos.has(g.dataset.ab); k += kg; });
+      cd.hidden = q.length > 0 && k === 0; cd.open = q.length ? k > 0 : UI.abiertos.has(cd.dataset.ab); n += k; });
     $('#invBusNo', v).hidden = !q.length || n > 0; });
 }
 
@@ -2364,10 +2444,10 @@ function fConectarBingx(paso = 1) {
   const dots = `<div class="vsteps">${[1, 2, 3].map(i => `<i class="${i < paso ? 'ok' : i === paso ? 'on' : ''}"></i>`).join('')}<span>Paso ${paso} de 3</span></div>`;
   let body = '', pie = '';
   if (paso === 1) {
-    body = `<div class="vhero">${badge('BX', '#1F7A6B')}<div><b>Conectar tu cuenta de BingX</b><small>Mediante una clave de API de solo lectura</small></div></div>
+    body = `<div class="vhero">${marca('BingX', 'BX', '', true)}<div><b>Conectar tu cuenta de BingX</b><small>Mediante una clave de API de solo lectura</small></div></div>
       <ul class="vlist"><li>${IC.ok}<span>Trae saldos, activos spot, inversión (earn), futuros, operaciones, depósitos y retiros.</span></li><li>${IC.ok}<span>Con permiso <b>solo de lectura</b>: la app no puede operar, transferir ni retirar.</span></li><li>${IC.ok}<span>La firma de cada consulta se hace en tu celular: la clave secreta no pasa por ningún servidor.</span></li></ul>
       <div class="cfg-why">${IC.info}<span>Primero se <b>prueba</b> la conexión con tu clave. Si sale todo bien, la <b>aprobás</b> y tus saldos entran a la cartera.</span></div>`;
-    pie = `<button class="btn" type="button" id="bxDemo">Ver simulación DEMO</button><button class="btn primary" type="button" id="bxSig">Cómo crear la clave</button>`;
+    pie = `<button class="btn" type="button" data-cerrar>Cancelar</button><button class="btn primary" type="button" id="bxSig">Cómo crear la clave</button>`;
   } else if (paso === 2) {
     body = `<b class="vt">En BingX (afuera de esta app)</b><ol class="vnum">
       <li>Entrá a BingX y abrí tu <b>Perfil</b> → <b>Gestión de API</b>.</li><li>Tocá <b>Crear API</b>.</li><li>Ponele un nombre: <b>Neto (solo lectura)</b>.</li>
@@ -2386,7 +2466,6 @@ function fConectarBingx(paso = 1) {
   hoja(cab('BingX', 'Conectar cuenta') + dots + `<div class="vbody">${body}</div><div class="actions vpie">${pie}</div>`, (s) => {
     $('#bxSig', s)?.addEventListener('click', () => fConectarBingx(paso + 1));
     $('#bxAtras', s)?.addEventListener('click', () => fConectarBingx(paso - 1));
-    $('#bxDemo', s)?.addEventListener('click', () => { cerrarHoja(); S.bxDemoVisto = true; guardar(); location.hash = 'bingx-demo'; });
     $('#bxProbar', s)?.addEventListener('click', async (ev) => {
       const k = $('[name=k]', s).value.trim(), sc = $('[name=s]', s).value.trim(), res = $('#bxRes', s), bt = ev.currentTarget;
       if (!k || !sc) { toast('Pegá la API Key y la Secret Key'); return; }
@@ -2454,7 +2533,7 @@ function render() {
     configurar: () => vConfigurar(v, c), inversiones: () => vInversiones(v, c), operaciones: () => vOperaciones(v), 'analisis-gastos': () => vGastos(v, c), 'analisis-cartera': () => vCartera(v, c), metas: () => vMetas(v, c), oportunidades: () => vOportunidades(v, c), ajustes: () => vAjustes(v), categorias: () => vCategorias(v, c), disponible: () => vDisponible(v, c), liquido: () => vLiquido(v, c), aportes: () => vAportes(v, c), 'cartera-rendimiento': () => vCarteraRend(v, c), 'cartera-diversificacion': () => vCarteraDiv(v, c) };
   if (S.modo === 'propio' && r === 'oportunidades') { vOportPropio(v); return; }
   if (S.modo === 'propio' && r === 'inversiones') { vInversionesPropio(v, c); return; }
-  if (r === 'bingx-demo') { vBingxDemo(v); return; }
+  if (r === 'bingx-demo') { location.hash = 'inversiones'; return; }
   if (S.modo === 'propio' && ['analisis-cartera', 'cartera-rendimiento'].includes(r) && !(S.historia || []).length) { v.innerHTML = card(`<div class="estvac">${IC.analisis}<span><b>El análisis de tu cartera se arma con el tiempo</b><small>La app guarda una foto de tu cartera cada mes. Con la primera foto vas a ver acá la evolución y el rendimiento. Mientras tanto podés ver cómo está repartida.</small></span><a class="btn sm" href="#cartera-diversificacion">Ver diversificación</a></div>`); return; }
   if (S.modo === 'propio' && r === 'inicio') { enSetup() ? vBienvenida(v) : vInicioPropio(v, c); return; }
   if (V[r]) V[r](); else if (r.startsWith('entidad-')) vEntidad(v, r.slice(8)); else if (r.startsWith('tarjeta-')) vTarjeta(v, r.slice(8));
