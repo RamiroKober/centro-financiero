@@ -687,17 +687,26 @@ function detalleMov(id) {
   });
 }
 const monedaInv = (x) => { const p = pos(x.pos); return p ? p.moneda : (x.plat === 'bingx' ? 'USD' : 'ARS'); };
+/* autocompletar tickers: catálogo de la app + activos que ya cargaste */
+function tkTodos() { const m = new Map(); (typeof CATALOGO !== 'undefined' ? CATALOGO : []).forEach(z => m.set(z[0], z)); S.posiciones.forEach(p => { if (p.ticker && !m.has(p.ticker) && !['FCI', 'USD', 'USDT'].includes(p.ticker) && CLASES.includes(p.clase)) m.set(p.ticker, [p.ticker, p.nombre || p.ticker, p.clase]); }); return [...m.values()]; }
+const tkInfo = (q) => { const t = String(q || '').trim().toUpperCase(); return t ? tkTodos().find(z => z[0] === t) || null : null; };
+const dist1 = (a, b) => { if (Math.abs(a.length - b.length) > 1) return false; let i = 0, j = 0, d = 0; while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } } return d + (a.length - i) + (b.length - j) <= 1; };
+function buscarTicker(q) {
+  const t = String(q || '').trim().toUpperCase(), w = sinTilde(q).trim(); if (!t) return [];
+  const sc = (z) => z[0] === t ? 0 : z[0].startsWith(t) ? 1 : sinTilde(z[1]).split(/[\s.,()&-]+/).some(p => w.length >= 2 && p.startsWith(w)) ? 2 : t.length >= 2 && z[0].includes(t) ? 3 : t.length >= 3 && dist1(t, z[0]) ? 4 : 9;
+  return tkTodos().map(z => [sc(z), z]).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || a[1][0].length - b[1][0].length || a[1][0].localeCompare(b[1][0])).slice(0, 8).map(x => x[1]);
+}
 function fInversion(d) {
   const p0 = d.pos ? pos(d.pos) : null, pl = d.plat || (p0 ? p0.plat : 'balanz');
   const f = form({ titulo: d.setup ? 'Registrar una compra' : 'Registrar inversión', sub: d.setup ? (plat(pl)?.nombre || '') + ' · carga manual' : 'Dentro de Inversiones', guia: d.setup ? 'compra' : '',
     campos: `<div class="seg2" role="radiogroup"><label><input type="radio" name="op" value="compra" ${d.op !== 'venta' ? 'checked' : ''} data-redraw> Compra</label><label><input type="radio" name="op" value="venta" ${d.op === 'venta' ? 'checked' : ''} data-redraw> Venta o rescate</label></div>
       <label>Plataforma<select name="plat" data-redraw>${S.plataformas.map(p => `<option value="${p.id}" ${p.id === pl ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</select></label>
-      <label>Activo<select name="pos" data-redraw></select></label><div class="two nuevo" hidden><label>Instrumento<input name="nuevo" value="${esc(d.nuevo || '')}" placeholder="Ej.: SPY" maxlength="12"></label><label>Tipo<select name="clase">${CLASES.map(c => `<option>${c}</option>`).join('')}</select></label></div>
+      <label>Activo<select name="pos" data-redraw></select></label><div class="two nuevo" hidden><label>Ticker<input name="nuevo" value="${esc(d.nuevo || '')}" placeholder="Ej.: IBIT, GGAL, AL30" maxlength="12" autocomplete="off" autocapitalize="characters"></label><label>Tipo<select name="clase">${CLASES.map(c => `<option>${c}</option>`).join('')}</select></label></div><div class="tk-sug nuevo"></div><div class="tk-ok nuevo" hidden></div>
       <label>Cantidad<input name="cant" inputmode="decimal" placeholder="0" required></label><label><span class="lpr">Precio de compra por unidad</span> ${S.modo === 'propio' ? '' : '<small class="muted">(DEMO)</small>'}<input name="precio" inputmode="decimal" placeholder="0"></label>
       <label class="pact" hidden>Precio actual por unidad <span class="opc">(lo que vale hoy en tu plataforma)</span><input name="pact" inputmode="decimal" placeholder="Si lo dejás vacío, se usa el de compra"></label>
       <label>Comisión (opcional)<input name="comision" inputmode="decimal" placeholder="0"></label><label class="fondeo">Con qué dinero<select name="fondeo"></select></label>${fechaCampo()}`,
     validar: (x) => { const e = [], cant = num(x.cant), pr = num(x.precio), p = pos(x.pos);
-      if (x.pos === '_nuevo' && !x.nuevo.trim()) e.push({ t: 'Indicá el ticker del activo nuevo.' }); if (x.fondeo === '_ini' && x.op !== 'venta' && !(num(x.pact) > 0)) e.push({ t: 'Sin precio actual, el valor de hoy va a ser igual al de compra. Cargalo si lo sabés.', aviso: true }); if (!(cant > 0)) e.push({ t: 'Ingresá una cantidad mayor a cero.' }); if (!(pr > 0)) e.push({ t: 'Ingresá el precio por unidad.' });
+      if (x.pos === '_nuevo' && !x.nuevo.trim()) e.push({ t: 'Indicá el ticker del activo nuevo.' }); if (x.pos === '_nuevo' && x.nuevo.trim() && !tkInfo(x.nuevo)) e.push({ t: `“${x.nuevo.trim().toUpperCase()}” no está en la lista de tickers de la app. Revisalo antes de confirmar.`, aviso: true }); if (x.fondeo === '_ini' && x.op !== 'venta' && !(num(x.pact) > 0)) e.push({ t: 'Sin precio actual, el valor de hoy va a ser igual al de compra. Cargalo si lo sabés.', aviso: true }); if (!(cant > 0)) e.push({ t: 'Ingresá una cantidad mayor a cero.' }); if (!(pr > 0)) e.push({ t: 'Ingresá el precio por unidad.' });
       if (x.op === 'venta' && p && cant > p.cant + 1e-9) e.push({ t: 'Supera la tenencia (' + nfq.format(p.cant) + ').' });
       if (x.op === 'compra' && cant > 0 && pr > 0 && x.fondeo !== '_ini') { const src = cuenta(x.fondeo), tot = cant * pr + (num(x.comision) || 0); if (src && tot > src.saldo + 1e-9) e.push({ t: 'Supera el disponible de ' + nombreDe(src.id) + '. Elegí aportar desde una cuenta.', aviso: true }); }
       return e; },
@@ -732,7 +741,7 @@ function fInversion(d) {
     const ps = S.posiciones.filter(p => p.plat === x.plat), sel = $('[name=pos]', f), prev = x.pos || d.pos || (d.nuevo !== undefined ? '_nuevo' : '');
     sel.innerHTML = ps.map(p => `<option value="${p.id}" ${p.id === prev ? 'selected' : ''}>${esc(p.ticker)} · ${nfq.format(p.cant)}</option>`).join('') + (x.op !== 'venta' ? `<option value="_nuevo" ${prev === '_nuevo' ? 'selected' : ''}>+ Activo nuevo</option>` : '');
     if (![...sel.options].some(o => o.selected) && sel.options[0]) sel.options[0].selected = true;
-    $('.nuevo', f).hidden = sel.value !== '_nuevo';
+    $$('.nuevo', f).forEach(z => { z.hidden = sel.value !== '_nuevo'; }); if (sel.value === '_nuevo') f._tk?.();
     const p = pos(sel.value), pr = $('[name=precio]', f); if (p && (!pr.value || pr.dataset.auto)) { pr.value = String(p.precio).replace('.', ','); pr.dataset.auto = '1'; }
     $('.fondeo', f).hidden = x.op === 'venta';
     const ini0 = x.op !== 'venta' && ($('[name=fondeo]', f).value === '_ini' || (!$('[name=fondeo]', f).value && d.setup));
@@ -742,6 +751,13 @@ function fInversion(d) {
   };
   f._redraw({ op: d.op === 'venta' ? 'venta' : 'compra', plat: pl, pos: d.pos || (d.nuevo ? '_nuevo' : '') });
   $('[name=precio]', f).addEventListener('input', (e) => { delete e.target.dataset.auto; });
+  const tkI = $('[name=nuevo]', f), tkS = $('.tk-sug', f), tkOk = $('.tk-ok', f);
+  f._tk = () => { const q = tkI.value.trim(), inf = tkInfo(q);
+    tkOk.hidden = !inf; if (inf) tkOk.innerHTML = `<b>${esc(inf[0])}</b> · ${esc(inf[1])} · ${esc(inf[2])}`;
+    const r = inf ? [] : buscarTicker(q); tkS.innerHTML = r.map(z => `<button type="button" class="tk-op" data-t="${esc(z[0])}"><b>${esc(z[0])}</b><span>${esc(z[1])}</span><em>${esc(z[2])}</em></button>`).join(''); };
+  tkI.addEventListener('input', () => { tkI.value = tkI.value.toUpperCase(); f._tk(); const inf = tkInfo(tkI.value); if (inf) $('[name=clase]', f).value = inf[2]; });
+  tkS.addEventListener('click', (e) => { const b = e.target.closest('.tk-op'); if (!b) return; tkI.value = b.dataset.t; const inf = tkInfo(b.dataset.t); if (inf) $('[name=clase]', f).value = inf[2]; f._tk(); $('#sheet')._upd(); });
+  f._tk();
   $('#sheet')._upd();
 }
 function fPrestamo(d) {
