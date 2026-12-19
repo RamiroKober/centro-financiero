@@ -1965,10 +1965,53 @@ function fCopiarClaude() {
     $('#cpGo', s).addEventListener('click', () => { try { navigator.clipboard?.writeText(notaCartera(op))?.catch(() => {}); } catch (_) {} cerrarHoja(); toast('Nota copiada · pegala en Claude'); });
   });
 }
-function vOportPropio(v) {
-  v.innerHTML = `<section class="cia"><span class="cia-ic">${IC.oportunidades || IC.analisis}</span><div><b>Consultor de inversiones</b><small>Analiza tu cartera, explica y fundamenta. No ejecuta operaciones: preparás una nota con tus datos y la pegás en Claude.</small></div><button type="button" class="btn primary" id="cia">Consultar</button></section>
-  ${card(`<div class="estvac">${IC.info}<span><b>Diagnóstico de tu cartera</b><small>Concentración, monedas y metas, calculado con tus propios datos.</small></span></div>`)}`;
-  $('#cia').addEventListener('click', fCopiarClaude);
+/* Radar: panorama informativo del mercado (no recomienda operaciones) */
+const RADAR = { 'Acciones argentinas': ['GGAL', 'YPFD', 'PAMP', 'BMA', 'TXAR', 'CEPU', 'TGSU2', 'ALUA'], CEDEARs: ['SPY', 'QQQ', 'AAPL', 'NVDA', 'MELI', 'IBIT'], 'Bonos soberanos': ['AL30', 'GD30', 'AL35', 'GD35', 'AE38', 'GD41'] };
+const RADAR_CL = { 'Acciones argentinas': 'Acción', CEDEARs: 'CEDEAR', 'Bonos soberanos': 'Bono' };
+function radarListas() { const L = {}; for (const g in RADAR) { const mios = S.posiciones.filter(p => p.clase === RADAR_CL[g] && p.ticker).map(p => p.ticker); L[g] = [...new Set([...mios, ...RADAR[g]])]; } return L; }
+async function radarCotizar() { const L = radarListas(), todos = Object.values(L).flat(); let i = 0;
+  const uno = async () => { while (i < todos.length) { const t = todos[i++]; try { const q = await iolGet(`/api/v2/bCBA/Titulos/${encodeURIComponent(t)}/Cotizacion`); if (q && Number(q.ultimoPrecio) > 0) setMkt(t, q.ultimoPrecio, q.variacion != null ? Number(q.variacion) : null, Date.parse(q.fechaHora) || Date.now(), 'IOL', 'ARS'); } catch (_) {} } };
+  await Promise.all([uno(), uno(), uno(), uno()]); S.radarTs = Date.now(); }
+async function radarPublico(forzar) {
+  if (!S) return; const R = S.radarPub || {}; if (!forzar && R.ts && Date.now() - R.ts < 6 * 3600e3) return; const out = { ts: Date.now() };
+  const ad = (p) => http('https://api.argentinadatos.com/v1/finanzas/' + p).then(x => x.ok ? x.j : null).catch(() => null);
+  const [rp, inf, pf, cau] = await Promise.all([ad('indices/riesgo-pais/ultimo'), ad('indices/inflacion'), ad('tasas/plazoFijo'), ad('cauciones/ars')]);
+  if (rp && rp.valor) out.riesgo = { v: rp.valor, f: rp.fecha };
+  if (Array.isArray(inf) && inf.length) { const u = inf[inf.length - 1], a12 = inf.slice(-12); out.inflacion = { v: u.valor, f: u.fecha, ia: a12.length === 12 ? (a12.reduce((m, x) => m * (1 + x.valor / 100), 1) - 1) * 100 : null }; }
+  if (Array.isArray(pf) && pf.length) { const xs = pf.filter(x => x.tnaClientes > 0).sort((a, b) => b.tnaClientes - a.tnaClientes); out.pf = { mejor: xs[0] && { e: xs[0].entidad, t: xs[0].tnaClientes * 100 }, nacion: (() => { const n = pf.find(x => /naci[oó]n/i.test(x.entidad)); return n && { e: n.entidad, t: n.tnaClientes * 100 }; })() }; }
+  if (Array.isArray(cau) && cau.length) { const c = cau.slice().sort((a, b) => a.plazo - b.plazo)[0]; out.caucion = { plazo: c.plazo, t: c.tasaActual, f: c.fechaOperacion }; }
+  if (out.riesgo || out.inflacion || out.pf || out.caucion) { S.radarPub = { ...R, ...out }; guardar(); if (location.hash === '#oportunidades' || location.hash === '#radar') render(); }
+}
+document.addEventListener('toggle', (e) => { if (e.target && e.target.classList && e.target.classList.contains('dolc')) UI.dolAb = e.target.open; }, true);
+function vOportPropio(v, c) {
+  radarPublico(); const R = S.radarPub || {}, d = S.dolar && S.dolar.v || {}, mk = S.mkt || {}, L = radarListas();
+  const nombreTk = (t) => (typeof CATALOGO !== 'undefined' && (CATALOGO.find(z => z[0] === t) || [])[1]) || '';
+  const ind = (t, v2, sub) => `<div class="rd-i"><small>${t}</small><b>${v2}</b><span>${sub}</span></div>`;
+  const pc = (x, dec = 1) => x == null ? '—' : x.toLocaleString('es-AR', { maximumFractionDigits: dec, minimumFractionDigits: dec }) + '%';
+  const fila = (t, g) => { const r = mk[t], mio = S.posiciones.some(p => p.ticker === t);
+    return `<div class="rd-f"><span class="rd-t"><b>${esc(t)}${mio ? '<i class="rd-mio">en tu cartera</i>' : ''}</b><small>${esc(nombreTk(t))}</small></span><span class="rd-v">${r ? `<b>${money(r.v)}</b><small>${r.var == null ? hm(r.ts) : `<em class="${r.var >= 0 ? 'st-ok' : 'st-neg'}">${r.var >= 0 ? '▲' : '▼'} ${Math.abs(r.var).toLocaleString('es-AR', { maximumFractionDigits: 2 })}%</em> · ${hm(r.ts)}`}</small>` : '<small>sin dato</small>'}</span></div>`; };
+  const tot = S.posiciones.reduce((s2, p) => s2 + vArs(p), 0) || 1, top = S.posiciones.slice().sort((a, b) => vArs(b) - vArs(a))[0];
+  const usdP = S.posiciones.filter(p => p.moneda === 'USD' || /d[oó]lar|cedear|cripto/i.test(p.expo || '') || ['CEDEAR', 'Cripto', 'Stablecoin'].includes(p.clase)).reduce((s2, p) => s2 + vArs(p), 0) / tot;
+  const porCat = CAT_ORD.map(k => [k, S.posiciones.filter(p => catDe(p) === k).reduce((s2, p) => s2 + vArs(p), 0) / tot]).filter(z => z[1] > 0.005);
+  const hayIol = S.plataformas.some(p => p.tipoCat === 'iol' && p.vinc);
+  v.innerHTML = `${card(`<div class="ch"><h2>Indicadores de hoy</h2></div><div class="rd-g">
+      ${ind('Dólar MEP', d.bolsa ? money(d.bolsa.venta) : '—', 'DolarApi')}${ind('Dólar CCL', d.contadoconliqui ? money(d.contadoconliqui.venta) : '—', 'DolarApi')}
+      ${ind('Riesgo país', R.riesgo ? nf0.format(R.riesgo.v) + ' pb' : '—', R.riesgo ? 'al ' + fd(R.riesgo.f) : 'ArgentinaDatos')}
+      ${ind('Inflación', R.inflacion ? pc(R.inflacion.v) + ' mensual' : '—', R.inflacion ? [R.inflacion.ia != null ? pc(R.inflacion.ia) + ' en 12 meses' : '', 'dato de ' + new Date(R.inflacion.f + 'T12:00').toLocaleDateString('es-AR', { month: 'long' })].filter(Boolean).join(' · ') : 'ArgentinaDatos')}
+      ${ind('Plazo fijo', R.pf && R.pf.mejor ? pc(R.pf.mejor.t) + ' TNA' : '—', R.pf && R.pf.mejor ? 'mejor: ' + esc(R.pf.mejor.e.replace(/^Banco (de la |de |del )?/i, '')) : 'ArgentinaDatos')}
+      ${ind('Caución en pesos', R.caucion ? pc(R.caucion.t) + ' TNA' : '—', R.caucion ? R.caucion.plazo + (R.caucion.plazo === 1 ? ' día' : ' días') : 'ArgentinaDatos')}
+    </div><p class="muted small rd-n">Fuentes: DolarApi y ArgentinaDatos${R.ts ? ' · ' + hace(R.ts) : ''}. Información, no recomendación.</p>`)}
+  ${!hayIol ? card(`<div class="cfg-why">${IC.info}<span>Las cotizaciones de acciones, CEDEARs y bonos se traen de IOL. Vinculá IOL en Inversiones para verlas acá.</span></div>`) : `<button type="button" class="nstrip ${S.radarTs && Date.now() - S.radarTs < 3 * 3600e3 ? 'ok' : 'w'} iolbar" id="rdIol">${IC.reloj}<span>${S.radarTs ? 'Cotizaciones de IOL ' + hace(S.radarTs) : 'Cotizaciones sin actualizar'}</span><b class="iolgo">Actualizar con IOL</b></button>`}
+  ${Object.entries(L).map(([g, xs]) => card(`<details class="rd-gr" ${UI['rd' + g] === false ? '' : 'open'} data-rg="${esc(g)}"><summary><h2>${g}</h2><span class="chev">${IC.flecha}</span></summary><div class="rd-l">${xs.map(t => fila(t, g)).join('')}</div>${g === 'Bonos soberanos' ? '<p class="muted small">Precio cada 100 de valor nominal.</p>' : ''}</details>`)).join('')}
+  ${card(`<h2>Diagnóstico de tu cartera</h2>${S.posiciones.length ? `<div class="rd-g">
+      ${ind('Mayor posición', top ? pct(vArs(top) / tot, 0) : '—', top ? esc(top.ticker) : '')}
+      ${ind('Atado al dólar', pct(usdP, 0), 'dólares, CEDEARs y cripto')}
+      ${porCat.map(([k, x]) => ind(CAT_N[k], pct(x, 0), 'de lo invertido')).join('')}</div>
+      <p class="muted small rd-n">${top && vArs(top) / tot > 0.35 ? (catDe(top) === 'fija' ? `Más de un tercio está en ${esc(top.ticker)}, un instrumento de renta fija: pesa mucho, pero su valor se mueve poco.` : `⚠ Más de un tercio está en ${esc(top.ticker)}: si cae, pesa mucho en tu patrimonio.`) : 'Calculado con tus datos y el valor de hoy.'}</p>` : '<p class="muted">Cargá tus inversiones para verlo.</p>'}`)}
+  <section class="cia"><div class="cia-h"><span class="cia-ic">${IC.oportunidades || IC.analisis}</span><b>Consultor de inversiones</b></div><small>Preparás una nota con tus datos y la pegás en Claude para que la analice. No ejecuta operaciones.</small><button type="button" class="btn primary" id="cia">Consultar</button></section>`;
+  $('#cia', v).addEventListener('click', fCopiarClaude);
+  $('#rdIol', v)?.addEventListener('click', () => fActualizarIOL(false));
+  $$('[data-rg]', v).forEach(dd => dd.addEventListener('toggle', () => { UI['rd' + dd.dataset.rg] = dd.open; }));
 }
 
 /* ================= VERSIÓN REAL: fuentes de datos y conexión con IOL ================= */
@@ -1993,11 +2036,12 @@ async function actualizarDolar(forzar) {
   guardar(); render();
 }
 const dolarCard = () => {
-  const d = S.dolar;
-  if (!d) return card(`<div class="ch"><h2>Dólar hoy</h2><span class="dol-st">Buscando cotizaciones…</span></div>`, 'dol-card');
-  return card(`<div class="ch"><h2>Dólar hoy</h2><span class="dol-st">${d.error ? IC.alerta + ' Sin conexión · último valor ' + d.hora : IC.ok + ' Actualizado ' + d.hora + ' · DolarApi'}</span></div>
-    <div class="dol">${CASAS.map(([k, n]) => { const z = d.v[k]; return z ? `<div class="${refDolar() === k ? 'ref' : ''}"><small>${n}${refDolar() === k ? ' · referencia' : ''}</small><b>${money(z.venta)}</b><span>${z.compra ? 'compra ' + money(z.compra) : 'venta'}</span></div>` : ''; }).join('')}</div>
-    <p class="muted small" style="margin:8px 0 0">Tus dólares se pasan a pesos con el ${(CASAS.find(z => z[0] === refDolar()) || [, 'MEP'])[1]}. Lo cambiás en Ajustes.</p>`, 'dol-card');
+  const d = S.dolar, k0 = refDolar(), n0 = (CASAS.find(z => z[0] === k0) || [, 'MEP'])[1];
+  if (!d) return card(`<div class="dolc"><b>Dólar hoy</b><span class="dol-st">Buscando cotizaciones…</span></div>`, 'dol-card');
+  const r = d.v[k0] || {};
+  return card(`<details class="dolc" ${UI.dolAb ? 'open' : ''}><summary><span class="dolc-t"><b>Dólar hoy</b><small>${d.error ? 'sin conexión · ' + esc(d.hora) : esc(d.hora) + ' · DolarApi'}</small></span><span class="dolc-v"><small>${n0}</small><b>${r.venta ? money(r.venta) : '—'}</b></span><span class="chev">${IC.flecha}</span></summary>
+    <div class="dol">${CASAS.map(([k, n]) => { const z = d.v[k]; return z ? `<div class="${k0 === k ? 'ref' : ''}"><small>${n}</small><b>${money(z.venta)}</b><span>${z.compra ? 'compra ' + money(z.compra) : 'venta'}</span></div>` : ''; }).join('')}</div>
+    <p class="muted small" style="margin:8px 0 0">Tus dólares se pasan a pesos con el ${n0}. Lo cambiás en Ajustes.</p></details>`, 'dol-card');
 };
 
 /* ---------- fondos comunes: cuotaparte diaria (ArgentinaDatos, sin cuenta) ---------- */
@@ -2107,7 +2151,7 @@ async function iolSincronizar() {
   for (const z of S.posiciones.filter(y => y.plat !== p.id && ['CEDEAR', 'Acción', 'Bono', 'ON'].includes(y.clase))) {
     try { const q = await iolGet(`/api/v2/bCBA/Titulos/${encodeURIComponent(z.ticker)}/Cotizacion`); if (q && Number(q.ultimoPrecio) > 0) { z.precio = Number(q.ultimoPrecio) * (z.clase === 'Bono' || z.clase === 'ON' ? 0.01 : 1); z.precioFuente = 'IOL'; z.precioHora = h; } } catch (_) {}
   }
-  await iolCotizarTicker();
+  await iolCotizarTicker(); await radarCotizar();
   S.iolTs = Date.now(); S.iolHora = h; guardar();
 }
 function fActualizarIOL(primera) {
@@ -2225,7 +2269,7 @@ function vInversionesPropio(v, c) {
 }
 
 /* ---------- actualización automática al abrir y al volver a la app ---------- */
-function refrescarFuentes() { if (!S) return; acumularRendimientos(); actualizarDolar(); actualizarFondos(); actualizarCripto(); if (S.bxConn && S.bxConn.guardada && Date.now() - (S.bxConn.ultima || 0) > 15 * 60e3) bxActualizar(true); }
+function refrescarFuentes() { if (!S) return; acumularRendimientos(); actualizarDolar(); radarPublico(); actualizarFondos(); actualizarCripto(); if (S.bxConn && S.bxConn.guardada && Date.now() - (S.bxConn.ultima || 0) > 15 * 60e3) bxActualizar(true); }
 setInterval(() => { if (document.visibilityState === 'visible' && S) { acumularRendimientos(); actualizarCripto(); actualizarDolar(); } }, 5 * 60e3);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refrescarFuentes(); });
 
