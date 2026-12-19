@@ -1919,7 +1919,9 @@ const sinTilde = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f
 const ganFci = (x) => (Math.abs(num(x.gan0)) || 0) * (x.sg === '-1' ? -1 : 1);
 const fciUsd = (n) => /d[oó]lar|usd/i.test(n);
 // códigos cortos que muestra Balanz (la letra final es la clase)
-const FCI_COD = { BCAH: 'Balanz Capital Ahorro', INSTITU: 'Balanz Institucional', BAHUSD: 'Balanz Ahorro en Dólares' };
+const FCI_COD = { BCAH: 'Balanz Capital Ahorro', INSTITU: 'Balanz Institucional', BAHUSD: 'Balanz Ahorro en Dólares', IOLCAM: 'IOL Cash Management', IOLDOL: 'IOL Dólar Ahorro Plus', IOLPOR: 'IOL Portafolio Potenciado' };
+const esCodigo = (t) => /^[A-Z0-9]{4,10}$/.test(String(t || '').trim().toUpperCase()) && !/\s/.test(String(t).trim());
+const subsec = (a, b) => { let i = 0; for (const ch of b) if (ch === a[i]) i++; return i === a.length; };
 function buscarFci(q, L) {
   const t = sinTilde(q).trim(); if (t.length < 2) return [];
   const cod = q.trim().toUpperCase().replace(/\s+/g, '');
@@ -1927,19 +1929,25 @@ function buscarFci(q, L) {
     const r = L.filter(z => { const n = sinTilde(z.fondo); return n.startsWith(base + ' - clase') && (!cl || n.endsWith('clase ' + cl.toLowerCase())); });
     if (r.length) return r.slice(0, 40); }
   const pal = t.split(/\s+/);
-  return L.filter(z => { const n = sinTilde(z.fondo); return pal.every(w => n.includes(w)); }).slice(0, 40);
+  const r = L.filter(z => { const n = sinTilde(z.fondo); return pal.every(w => n.includes(w)); });
+  if (r.length || !esCodigo(q)) return r.slice(0, 40);
+  // código no conocido: la última letra suele ser la clase; el resto, letras del nombre en orden
+  const c = t.replace(/[^a-z0-9]/g, ''), cl = c.slice(-1), base = c.slice(0, -1);
+  return L.filter(z => { const n = sinTilde(z.fondo), m = n.match(/clase ([a-z])\b/); return subsec(base, n.split(' - clase')[0].replace(/[^a-z0-9]/g, '')) && (!m || m[1] === cl); })
+    .sort((a, b) => a.fondo.length - b.fondo.length).slice(0, 15);
 }
 function fFondo(platN = 'Balanz') {
   const f = form({ titulo: 'Fondo común de inversión', sub: 'El valor se actualiza solo, una vez por día', guia: 'fondo', fin: finAlta,
     campos: `<div class="cfg-why">${IC.info}<span>Buscá tu fondo por nombre o por el código que te muestra la plataforma (por ejemplo BCAHA). Después copiá cuánto vale hoy y cuánto ganaste: la app sigue sola el valor de la cuotaparte cada día.</span></div>
       <label>Buscar fondo<input name="q" autocomplete="off" placeholder="Cargando la lista de fondos…"></label>
       <input type="hidden" name="f"><div id="fciSel" class="fci-sel" hidden></div><div id="fciRes" class="fci-res"></div>
-      <label>Dónde lo tenés<input name="plat" value="${esc(platN)}" maxlength="30"></label>
+      <div class="two"><label>Ticker<input name="tk" maxlength="12" autocapitalize="characters" placeholder="Ej.: BCAHA"></label><label>Dónde lo tenés<input name="plat" value="${esc(platN)}" maxlength="30"></label></div>
       <label><span class="fci-vl">Cuánto vale hoy</span><input name="vh" inputmode="decimal" placeholder="El valor que muestra tu plataforma"></label>
       <div class="two"><label>Resultado<select name="sg"><option value="1">Ganancia (+)</option><option value="-1">Pérdida (−)</option></select></label><label>Importe<input name="gan0" inputmode="decimal" placeholder="Opcional"></label></div>`,
     validar: (x) => { const e = []; const L = FCI_LISTA || [];
       if (!L.length) e.push({ t: 'Todavía no se pudo cargar la lista de fondos. Revisá la conexión.' });
       else if (!L.some(z => z.fondo === x.f)) e.push({ t: 'Buscá tu fondo y tocalo en la lista.' });
+      if (!x.tk.trim()) e.push({ t: 'Escribí el ticker del fondo (como figura en tu plataforma).' });
       if (!(num(x.vh) > 0)) e.push({ t: 'Ingresá cuánto vale hoy el fondo en tu plataforma.' }); return e; },
     efecto: (x) => { const z = (FCI_LISTA || []).find(y => y.fondo === x.f); if (!z || !(num(x.vh) > 0)) return ''; const mo = fciUsd(z.fondo) ? 'USD' : 'ARS', g = ganFci(x);
       return `se suma <b>${money(num(x.vh), mo)}</b>${g ? ` (invertiste ${money(num(x.vh) - g, mo)})` : ''} · desde mañana se actualiza con la cuotaparte del fondo (última: ${fFecha(z.fecha)}). No mueve dinero de tus cuentas.`; },
@@ -1948,15 +1956,16 @@ function fFondo(platN = 'Balanz') {
       const cat0 = PLATAFORMAS.find(y => y.n.toLowerCase() === nom.toLowerCase());
       if (!p) { p = { id: 'pl' + uid(), nombre: nom, sigla: cat0 ? cat0.sg : siglaDe(nom), moneda: 'ARS', tipoCat: cat0 ? cat0.id : 'fci' }; S.plataformas.push(p); COL_PLAT[p.id] = cat0 ? cat0.col : '#5E6B85'; S.cuentas.push({ id: 'cash-' + p.id, nombre: 'Disponible en ' + nom, plataforma: p.id, moneda: 'ARS', saldo: 0 }); }
       const mo = fciUsd(z.fondo) ? 'USD' : 'ARS', v = num(x.vh), g = ganFci(x);
-      const cod = x.q.trim().toUpperCase(), tk = /^[A-Z0-9]{3,10}$/.test(cod) ? cod : 'FCI';
+      const tk = x.tk.trim().toUpperCase().replace(/\s+/g, '');
       S.posiciones.push({ id: 'ps' + uid(), plat: p.id, ticker: tk, nombre: z.fondo, fondo: z.fondo, clase: 'FCI', expo: mo === 'USD' ? 'Dólares' : 'Pesos', moneda: mo, cant: v / z.vcp, precio: z.vcp, costo: Math.round((v - g) * 100) / 100, origen: 'manual', precioFuente: 'cuotaparte', precioHora: fFecha(z.fecha) });
       S.fciTs = Date.now(); return { ids: [p.id], titulo: 'Fondo agregado', toast: 'Fondo agregado · se actualiza a diario' }; } });
   const q = $('[name=q]', f), res = $('#fciRes', f), sel = $('#fciSel', f), hid = $('[name=f]', f);
   const elegir = (n) => { hid.value = n; sel.hidden = false; sel.innerHTML = `<b>${esc(n)}</b><small>${fciUsd(n) ? 'Fondo en dólares: cargá los valores en US$' : 'Fondo en pesos'}</small>`; res.innerHTML = '';
     $('.fci-vl', f).textContent = fciUsd(n) ? 'Cuánto vale hoy (US$)' : 'Cuánto vale hoy ($)'; $('#sheet')?._upd?.(); };
   const pintar = () => { const L = FCI_LISTA || []; if (!L.length) return; const r = buscarFci(q.value, L);
-    res.innerHTML = q.value.trim().length < 2 ? '' : r.length ? r.map(z => `<button type="button" class="fci-op" data-n="${esc(z.fondo)}"><b>${esc(z.fondo)}</b><small>${esc(z.tipo)}${fciUsd(z.fondo) ? ' · dólares' : ''}</small></button>`).join('') : '<p class="muted small">No encontré ese fondo. Probá con una palabra del nombre (por ejemplo "Ahorro" o "Institucional").</p>'; };
-  q.addEventListener('input', () => { hid.value = ''; sel.hidden = true; pintar(); $('#sheet')?._upd?.(); });
+    res.innerHTML = q.value.trim().length < 2 ? '' : r.length ? r.map(z => `<button type="button" class="fci-op" data-n="${esc(z.fondo)}"><b>${esc(z.fondo)}</b><small>${esc(z.tipo)}${fciUsd(z.fondo) ? ' · dólares' : ''}</small></button>`).join('') : `<p class="muted small">No encontré ese fondo en la lista pública de cuotapartes. Probá con una palabra del nombre (por ejemplo "Ahorro").${/^iol/i.test(q.value.trim()) ? ' Si lo tenés en IOL, no hace falta cargarlo: entra solo, con su ticker, al tocar "Actualizar con IOL".' : ''}</p>`; };
+  const tki = $('[name=tk]', f); tki.addEventListener('input', () => { tki.dataset.manual = '1'; });
+  q.addEventListener('input', () => { hid.value = ''; sel.hidden = true; if (!tki.dataset.manual) tki.value = esCodigo(q.value) ? q.value.trim().toUpperCase() : ''; pintar(); $('#sheet')?._upd?.(); });
   res.addEventListener('click', (e) => { const b = e.target.closest('.fci-op'); if (b) elegir(b.dataset.n); });
   cargarFCI().then(L => { if (!q.isConnected) return; q.placeholder = L.length ? `Nombre o código (${L.length} fondos)` : 'No se pudo cargar la lista'; pintar(); });
 }
@@ -2055,16 +2064,17 @@ function vInversionesPropio(v, c) {
   const viejo = !S.iolTs || Date.now() - S.iolTs > 24 * 3600e3;
   const chip = (p) => p.vinc || (p.tipoCat === 'bingx' && S.bxConn) ? `<i class="nv nv-v">${p.tipoCat === 'bingx' && S.bxConn && !S.bxConn.guardada ? 'Importada' : 'Vinculada'}</i>` : p.ps.length && p.ps.every(x => x.clase === 'FCI') ? '<i class="nv nv-p">Precios públicos</i>' : p.ps.some(x => x.clase === 'FCI') ? '<i class="nv nv-m">Manual + fondos automáticos</i>' : '<i class="nv nv-m">Carga manual</i>';
   const pf = (v, m) => (m === 'USD' ? 'US$ ' : '$ ') + v.toLocaleString('es-AR', { maximumFractionDigits: v < 1000 ? 4 : 0, minimumFractionDigits: v < 1000 && v % 1 ? 2 : 0 });
-  const fila = (x) => { const r = vArs(x) - cArs(x), pc = x.cant ? x.costo / x.cant : 0, nm = x.clase === 'FCI' ? x.nombre : x.ticker, man = !(iolP && x.plat === iolP.id) && x.clase !== 'FCI';
-    if (x.bxCuenta) { const g = vArs(x) - cArs(x); return `<div class="row ipos">${badge('₮', '#1F7A6B', 'sm')}<span class="rt"><b>${esc(BX_CUENTAS[x.bxCuenta] || x.nombre)}<em class="cl">USDT</em></b><small>${usd(x.cant)} USDT · desde la conexión ${usd(x.costo)} USDT</small><small class="src">Dato de ${esc(x.precioHora || 'BingX')}</small></span><span class="rv"><b>${money(x.cant, 'USD')}</b><small class="pl-ars">≈ ${money(vArs(x))}</small><small class="${x.cant - x.costo >= 0 ? "st-ok" : "st-neg"}">${money(x.cant - x.costo, 'USD', true)}</small></span></div>`; }
-    if (x.rinde) { const g = x.cant - x.rinde.base; return `<div class="row ipos">${badge('₮', COL_PLAT[x.plat] || '#1F7A6B', 'sm')}<span class="rt"><b>${esc(x.nombre)}<em class="cl">estimado</em></b><small>capital ${usd(x.rinde.base)} USDT · tasa ${x.rinde.apr}% anual · desde ${x.rinde.desde.split('-').reverse().join('/')}</small><small class="src">Hoy ${usd(x.cant, 4)} USDT · rendimiento estimado +${usd(g, 4)} USDT</small></span><span class="rv"><b>${money(x.cant, 'USD')}</b><small class="pl-ars">≈ ${money(vArs(x))}</small><small class="st-ok">${money(x.cant - x.rinde.base, 'USD', true)}</small></span></div>`; }
-    return `<div class="row ipos" ${man ? `data-pman="${x.id}" role="button" tabindex="0"` : ''}>${badge(x.clase === 'FCI' ? 'FCI' : x.ticker.slice(0, 4), COL_PLAT[x.plat] || '#8068C7', 'sm')}<span class="rt"><b>${esc(nm)}<em class="cl">${esc(x.clase)}</em></b><small>${nfq.format(x.cant)} ${x.clase === 'FCI' ? 'cuotapartes' : 'u.'} · compra ${pf(pc, x.moneda)} · hoy <span class="pnow ${UI.flash ? 'flash' : ''}">${pf(x.precio || 0, x.moneda)}</span></small><small class="src">Precio: ${x.precioFuente || 'manual'}${x.precioHora ? ' · ' + x.precioHora : ''}</small></span><span class="rv"><b>${money(vArs(x))}</b><small class="${r >= 0 ? 'st-ok' : 'neg'}">${r >= 0 ? '+' : ''}${money(r)} (${pct(cArs(x) ? r / cArs(x) : 0, 1, true)})</small></span></div>`; };
+  const fila = (x) => { const r = vArs(x) - cArs(x), pc = x.cant ? x.costo / x.cant : 0, nm = x.ticker && x.ticker !== 'FCI' ? x.ticker : x.nombre, fu = x.moneda === 'USD' && x.clase === 'FCI', man = !(iolP && x.plat === iolP.id) && x.clase !== 'FCI';
+    if (x.bxCuenta) { const g = vArs(x) - cArs(x); return `<div class="row ipos" data-k="usdt bingx ${esc(sinTilde(BX_CUENTAS[x.bxCuenta] || x.nombre))}">${badge('₮', '#1F7A6B', 'sm')}<span class="rt"><b>${esc(BX_CUENTAS[x.bxCuenta] || x.nombre)}<em class="cl">USDT</em></b><small>${usd(x.cant)} USDT · desde la conexión ${usd(x.costo)} USDT</small><small class="src">Dato de ${esc(x.precioHora || 'BingX')}</small></span><span class="rv"><b>${money(x.cant, 'USD')}</b><small class="pl-ars">≈ ${money(vArs(x))}</small><small class="${x.cant - x.costo >= 0 ? "st-ok" : "st-neg"}">${money(x.cant - x.costo, 'USD', true)}</small></span></div>`; }
+    if (x.rinde) { const g = x.cant - x.rinde.base; return `<div class="row ipos" data-k="usdt ${esc(sinTilde(x.ticker + ' ' + x.nombre))}">${badge('₮', COL_PLAT[x.plat] || '#1F7A6B', 'sm')}<span class="rt"><b>${esc(x.nombre)}<em class="cl">estimado</em></b><small>capital ${usd(x.rinde.base)} USDT · tasa ${x.rinde.apr}% anual · desde ${x.rinde.desde.split('-').reverse().join('/')}</small><small class="src">Hoy ${usd(x.cant, 4)} USDT · rendimiento estimado +${usd(g, 4)} USDT</small></span><span class="rv"><b>${money(x.cant, 'USD')}</b><small class="pl-ars">≈ ${money(vArs(x))}</small><small class="st-ok">${money(x.cant - x.rinde.base, 'USD', true)}</small></span></div>`; }
+    return `<div class="row ipos" data-k="${esc(sinTilde(x.ticker + ' ' + x.nombre + ' ' + x.clase))}" ${man ? `data-pman="${x.id}" role="button" tabindex="0"` : ''}>${badge(x.ticker && x.ticker !== 'FCI' ? x.ticker.slice(0, 4) : 'FCI', COL_PLAT[x.plat] || '#8068C7', 'sm')}<span class="rt"><b>${esc(nm)}<em class="cl">${esc(x.clase)}</em></b>${nm !== x.nombre ? `<small class="nmf">${esc(x.nombre)}</small>` : ''}<small>${x.clase === 'FCI' ? `invertiste ${money(x.costo, x.moneda)}` : `${nfq.format(x.cant)} u. · compra ${pf(pc, x.moneda)} · hoy <span class="pnow ${UI.flash ? 'flash' : ''}">${pf(x.precio || 0, x.moneda)}</span>`}</small><small class="src">Precio: ${x.precioFuente || 'manual'}${x.precioHora ? ' · ' + x.precioHora : ''}</small></span>${fu ? `<span class="rv"><b>${money(valorPos(x), 'USD')}</b><small class="pl-ars">≈ ${money(vArs(x))}</small><small class="${valorPos(x) - x.costo >= 0 ? 'st-ok' : 'neg'}">${money(valorPos(x) - x.costo, 'USD', true)} (${pct(x.costo ? (valorPos(x) - x.costo) / x.costo : 0, 1, true)})</small></span>` : `<span class="rv"><b>${money(vArs(x))}</b><small class="${r >= 0 ? 'st-ok' : 'neg'}">${r >= 0 ? '+' : ''}${money(r)} (${pct(cArs(x) ? r / cArs(x) : 0, 1, true)})</small></span>`}</div>`; };
   const barra = iolP ? `<button type="button" class="nstrip ${viejo ? 'w' : 'ok'} iolbar" id="iolAct">${IC.reloj}<span>${S.iolHora ? 'Precios de IOL: ' + S.iolHora + ' · ' + hace(S.iolTs) : 'Precios de IOL sin actualizar'}</span><b class="iolgo">${iolActiva() ? 'Actualizar' : 'Actualizar con IOL'}</b></button>` : AV.strip;
   v.innerHTML = `${tickerReal()}<section class="hero inv invh ${AV.chip ? 'conaviso' : ''}"><div class="hero-top"><span class="ht-l">Tenencia total</span><span class="hero-tools">${AV.chip}${ojo()}</span></div><span class="hero-amt">${money(c.invertido)}</span>
     <div class="ip-res"><span>Resultado de lo invertido <b class="${res >= 0 ? 'up' : 'dn'}">${res >= 0 ? '+' : ''}${money(res)} (${pct(cost ? res / cost : 0, 1, true)})</b></span><small>No cuenta los aportes: solo la diferencia entre lo que pagaste y lo que vale hoy.</small></div></section>
   <div class="invsheet">
   ${barra}
   <p class="fuentes">${IC.info}<span>Acciones, CEDEARs y bonos: IOL, cuando actualizás · fondos: cuotaparte diaria · dólares a pesos: ${(CASAS.find(z => z[0] === refDolar()) || [, 'MEP'])[1]} del día.</span></p>
+  ${S.posiciones.length > 3 ? `<label class="ibus">${IC.lupa || ''}<input id="invBus" type="search" autocomplete="off" placeholder="Buscar por ticker (ej.: BCAHA, GGAL, USDT)"></label><p class="muted small" id="invBusNo" hidden>Ningún activo coincide con esa búsqueda.</p>` : ''}
   ${c.invPlat.map(p => card(`<div class="ip-h">${badge(p.sigla, COL_PLAT[p.id] || '#8068C7')}<span><b>${esc(p.nombre)} ${chip(p)}</b><small>disponible ${(p.moneda === 'USD' || p.tipoCat === 'bingx') && S.mep ? money(p.cash / S.mep, 'USD') : money(p.cash)}</small></span>${(p.moneda === 'USD' || p.tipoCat === 'bingx') && S.mep ? `<b class="pl-total usd">${money(p.total / S.mep, 'USD')}<small class="pl-ars">≈ ${money(p.total)}</small></b>` : `<b class="pl-total">${money(p.total)}</b>`}</div>${p.vinc && p.tipoCat === 'iol' ? `<button type="button" class="link desv" data-desv="${p.id}">Desvincular IOL</button>` : ''}<div class="list">${p.ps.map(fila).join('') || '<p class="muted small">Sin activos todavía.</p>'}</div>`, 'pc')).join('')}
   <button type="button" class="btn addbig" id="ipAdd">${IC.plus} Agregar plataforma</button>
   ${S.bxDemoVisto ? `<a class="bxlink" href="#bingx-demo">${badge('BX', '#1F7A6B', 'xs')} Ver la simulación de BingX <span class="tag demo">DEMO</span></a>` : ''}</div>`;
@@ -2072,6 +2082,9 @@ function vInversionesPropio(v, c) {
   $('#iolAct')?.addEventListener('click', () => fActualizarIOL(false)); $('#ipAdd').addEventListener('click', fAgregarPlataforma);
   $$('[data-desv]', v).forEach(b => b.addEventListener('click', () => fDesvincular(b.dataset.desv)));
   $$('[data-pman]', v).forEach(b => b.addEventListener('click', () => fPrecioManual(b.dataset.pman)));
+  $('#invBus', v)?.addEventListener('input', (e) => { const q = sinTilde(e.target.value).trim().split(/\s+/).filter(Boolean); let n = 0;
+    $$('.pc', v).forEach(cd => { let k = 0; $$('.ipos', cd).forEach(r => { const ok = q.every(w => (r.dataset.k || '').includes(w)); r.hidden = !ok; if (ok) k++; }); cd.hidden = q.length > 0 && k === 0; n += k; });
+    $('#invBusNo', v).hidden = !q.length || n > 0; });
 }
 
 /* ---------- actualización automática al abrir y al volver a la app ---------- */
