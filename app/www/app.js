@@ -680,11 +680,39 @@ function detalleMov(id) {
     ${m.realizado != null ? it('Resultado realizado', money(m.realizado, m.moneda, true)) : ''}${m.aporte ? it('Aporte a inversiones', money(m.aporte)) : ''}${m.interes ? it('De eso, interés', money(m.interes)) : ''}</dl>
     ${m.nota ? `<div class="notabox">${IC.nota}<div><small>Comentario</small><p>${esc(m.nota)}</p></div></div>` : ''}
     ${m.cat ? `<div class="catsel"><label>Categoría<select id="dmCat">${S.categorias.map(x => `<option value="${x.id}" ${x.id === m.cat ? 'selected' : ''}>${esc(x.corto)}</option>`).join('')}</select></label><button class="btn sm" type="button" id="dmGuardar" disabled>Cambiar categoría</button></div>` : ''}
-    <p class="muted small">En la versión definitiva se podrá anular o corregir, dejando registro.</p><div class="actions"><button class="btn primary" type="button" data-cerrar>Cerrar</button></div>`, (s) => {
+    ${m.tipo === 'venta' ? `<div class="cfg-why">${IC.info}<span>¿La cargaste por error? <b>Anular</b> borra esta venta y saca del disponible de ${esc(plat(m.plat)?.nombre || 'la plataforma')} la plata que había sumado.</span></div>` : ''}
+    <div class="actions">${m.tipo === 'venta' ? '<button class="btn" type="button" id="dmAnular">Anular esta venta</button>' : ''}<button class="btn primary" type="button" data-cerrar>Cerrar</button></div>`, (s) => {
+    $('#dmAnular', s)?.addEventListener('click', () => fAnularVenta(m.id));
     const sel = $('#dmCat', s); if (!sel) return;
     sel.addEventListener('change', () => { $('#dmGuardar', s).disabled = sel.value === m.cat; });
     $('#dmGuardar', s).addEventListener('click', () => { m.cat = sel.value; guardar(); cerrarHoja(); render(); toast('Ahora está en ' + cat(m.cat).corto); });
   });
+}
+function fAnularVenta(id) {
+  const m = S.movs.find(x => x.id === id); if (!m || m.tipo !== 'venta') return;
+  const cc = cuenta(m.cuenta), neto = (m.importe || 0) - (m.comision || 0), tk = (m.desc || '').replace(/^Venta\s+/, ''), cs = neto - (m.realizado || 0);
+  form({ titulo: 'Anular venta de ' + tk, sub: 'Corrige un registro cargado por error', fin: (r) => { toast(r.titulo); render(); },
+    campos: `<div class="cfg-why">${IC.info}<span>Se borra la venta y se descuentan <b>${money(neto, m.moneda)}</b> del disponible de ${esc(plat(m.plat)?.nombre || '')}. No cuenta como pérdida ni como retiro.</span></div>
+      <label>¿Las unidades vuelven a tu cartera?<select name="dev"><option value="no">No, ya las cargué de nuevo (o no las tengo)</option><option value="si">Sí, devolver ${nfq.format(m.cant || 0)} ${esc(tk)}</option></select></label>`,
+    validar: () => cc ? [] : [{ t: 'No se encontró la cuenta de la plataforma.' }],
+    efecto: (d) => `disponible ${money(cc.saldo, cc.moneda)} → <b>${money(cc.saldo - neto, cc.moneda)}</b>${d.dev === 'si' ? ` · vuelven ${nfq.format(m.cant || 0)} ${esc(tk)} con su costo` : ''} · se borra el registro de la venta`,
+    aplicar: (d) => { cc.saldo = Math.round((cc.saldo - neto) * 100) / 100;
+      if (d.dev === 'si') { let p = pos(m.pos); if (p) { p.cant += m.cant || 0; p.costo += cs; } else { const pr = m.cant ? m.importe / m.cant : 0; S.posiciones.push({ id: m.pos || 'ps' + uid(), plat: m.plat, ticker: tk, nombre: tk, clase: 'CEDEAR', expo: 'Pesos', moneda: m.moneda, cant: m.cant || 0, precio: pr, costo: cs, origen: 'manual', precioFuente: 'precio de compra', precioHora: '' }); } }
+      S.movs = S.movs.filter(x => x !== m); (S.ajustes = S.ajustes || []).push({ fecha: new Date().toISOString(), tipo: 'anula-venta', desc: m.desc, importe: neto, moneda: m.moneda, plat: m.plat });
+      return { titulo: 'Venta anulada' }; } });
+}
+function fCorregirDisponible(pid) {
+  const p = plat(pid), cc = S.cuentas.find(c => c.plataforma === pid); if (!p || !cc) return;
+  const vts = S.movs.filter(m => m.tipo === 'venta' && m.cuenta === cc.id).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 5);
+  form({ titulo: 'Corregir disponible de ' + p.nombre, sub: 'Plata sin invertir dentro de la plataforma', fin: (r) => { toast(r.titulo); render(); },
+    campos: `<div class="cfg-why">${IC.info}<span>Usalo si quedó plata que en realidad no tenés (por ejemplo, por un registro cargado mal). Poné lo que figura hoy como disponible en ${esc(p.nombre)}. No cuenta como pérdida ni como retiro.</span></div>
+      ${vts.length ? `<div class="cfg-why">${IC.alerta}<span>Si la plata vino de una venta mal cargada, mejor <b>anulá la venta</b>: así también se borra del historial.</span></div><div class="list">${vts.map(m => `<div class="row"><span class="rt"><b>${esc(m.desc)}</b><small>${esc(fdt(m.fecha))} · ${money((m.importe || 0) - (m.comision || 0), m.moneda)}</small></span><button type="button" class="btn xs" data-anv="${m.id}">Anular</button></div>`).join('')}</div>` : ''}
+      <label>Disponible real (${cc.moneda === 'USD' ? 'US$' : '$'})<input name="v" inputmode="decimal" value="0"></label>`,
+    validar: (d) => num(d.v) >= 0 && String(d.v).trim() !== '' ? [] : [{ t: 'Ingresá el disponible real (0 si no tenés nada).' }],
+    efecto: (d) => `disponible ${money(cc.saldo, cc.moneda)} → <b>${money(num(d.v) || 0, cc.moneda)}</b> · se ${num(d.v) < cc.saldo ? 'quitan' : 'suman'} ${money(Math.abs(cc.saldo - (num(d.v) || 0)), cc.moneda)} sin registrarlo como movimiento`,
+    aplicar: (d) => { const antes = cc.saldo; cc.saldo = num(d.v) || 0; (S.ajustes = S.ajustes || []).push({ fecha: new Date().toISOString(), tipo: 'disponible', plat: pid, antes, despues: cc.saldo }); return { titulo: 'Disponible corregido' }; } });
+  const i = $('#sheet [name=v]'); if (i) { i.value = '0'; i.select?.(); }
+  $$('#sheet [data-anv]').forEach(b => b.addEventListener('click', () => fAnularVenta(b.dataset.anv)));
 }
 const monedaInv = (x) => { const p = pos(x.pos); return p ? p.moneda : (x.plat === 'bingx' ? 'USD' : 'ARS'); };
 /* autocompletar tickers: catálogo de la app + activos que ya cargaste */
@@ -711,7 +739,7 @@ function fInversion(d) {
       if (x.op === 'compra' && cant > 0 && pr > 0 && x.fondeo !== '_ini') { const src = cuenta(x.fondeo), tot = cant * pr + (num(x.comision) || 0); if (src && tot > src.saldo + 1e-9) e.push({ t: 'Supera el disponible de ' + nombreDe(src.id) + '. Elegí aportar desde una cuenta.', aviso: true }); }
       return e; },
     efecto: (x) => { const cant = num(x.cant), pr = num(x.precio), com = num(x.comision) || 0, mon = monedaInv(x), tot = cant * pr, tk = x.pos === '_nuevo' ? x.nuevo.toUpperCase() : pos(x.pos)?.ticker;
-      if (x.op === 'venta') { const p = pos(x.pos), cs = p.costo * cant / p.cant; return `${esc(tk)} −${nfq.format(cant)} · disponible en ${esc(plat(x.plat).nombre)} +${money(tot - com, mon)} · resultado realizado ${money(tot - com - cs, mon, true)}`; }
+      if (x.op === 'venta') { const p = pos(x.pos); if (!p) return ''; const cs = p.costo * cant / p.cant; return `${esc(tk)} −${nfq.format(cant)} · disponible en ${esc(plat(x.plat).nombre)} +${money(tot - com, mon)} · resultado realizado ${money(tot - com - cs, mon, true)}`; }
       if (x.fondeo === '_ini') { const pa = num(x.pact), ci = cant * pr + com; return `${esc(tk || '')} · capital invertido <b>${money(ci, mon)}</b>${pa > 0 ? ` · valor hoy <b>${money(cant * pa, mon)}</b> · resultado <b class="${cant * pa - ci >= 0 ? 'pos' : 'neg'}">${money(cant * pa - ci, mon, true)} (${pct(ci ? (cant * pa - ci) / ci : 0, 1, true)})</b>` : ' · sin precio actual: se mostrará el de compra hasta que lo cargues o actualices con IOL'} · no mueve dinero`; }
       const src = cuenta(x.fondeo); return `${src && !src.plataforma ? 'aporte desde ' + esc(nombreDe(src.id)) + ' (sale de Finanzas) · ' : 'usa el disponible de la plataforma · '}${esc(tk || '')} +${money(tot, mon)}${com ? ' · comisión ' + money(com, mon) : ''}`; },
     aplicar: (x) => { const cant = num(x.cant), pr = num(x.precio), com = num(x.comision) || 0, mon = monedaInv(x), tot = cant * pr, cashP = S.cuentas.find(c => c.plataforma === x.plat); let p = pos(x.pos); const id = nuevoId();
@@ -2168,7 +2196,7 @@ function vInversionesPropio(v, c) {
   const plataforma = (p) => { const cats = CAT_ORD.map(k => [k, p.ps.filter(x => catDe(x) === k)]).filter(z => z[1].length), kk = 'pl:' + p.id;
     const tot = enUsd(p) ? `<b>${money(p.total / S.mep, 'USD')}</b><small class="pl-ars">≈ ${money(p.total)}</small>` : `<b>${money(p.total)}</b>`;
     return `<details class="card pc ipl" data-ab="${kk}" ${ab(kk)}><summary class="ip-h">${platBadge(p)}<span class="ip-n"><b>${esc(p.nombre)} ${chip(p)}</b><small>${p.ps.length} ${p.ps.length === 1 ? 'activo' : 'activos'}</small></span><span class="ip-v">${tot}${p.ps.length ? resTxt(p.res, p.costo) : ''}</span><span class="chev">${IC.flecha}</span></summary>
-      <div class="ip-body">${p.vinc && p.tipoCat === 'iol' ? `<button type="button" class="link desv" data-desv="${p.id}">Desvincular IOL</button>` : ''}${Math.abs(p.cash) > 0.5 ? `<div class="ip-disp"><span>Disponible sin invertir</span><b>${enUsd(p) ? money(p.cash / S.mep, 'USD') : money(p.cash)}</b></div>` : ''}
+      <div class="ip-body">${p.vinc && p.tipoCat === 'iol' ? `<button type="button" class="link desv" data-desv="${p.id}">Desvincular IOL</button>` : ''}${Math.abs(p.cash) > 0.5 ? `<div class="ip-disp"><span>Disponible sin invertir</span><b>${enUsd(p) ? money(p.cash / S.mep, 'USD') : money(p.cash)}</b><button type="button" class="btn xs" data-cdisp="${p.id}">Corregir</button></div>` : ''}
       ${cats.map(([k, xs]) => grupo(p, k, xs)).join('') || '<p class="muted small">Sin activos todavía.</p>'}<a class="link ip-ver" href="#plataforma-${p.id}">Ver ficha de ${esc(p.nombre)} ${IC.flecha}</a></div></details>`; };
   const porCat = CAT_ORD.map(k => { const xs = S.posiciones.filter(x => catDe(x) === k); return [k, xs.reduce((s, x) => s + vArs(x), 0), xs.reduce((s, x) => s + cArs(x), 0), xs.length]; }).filter(z => z[3]);
   const barra = iolP ? `<button type="button" class="nstrip ${viejo ? 'w' : 'ok'} iolbar" id="iolAct">${IC.reloj}<span>${S.iolHora ? 'Precios de IOL: ' + S.iolHora + ' · ' + hace(S.iolTs) : 'Precios de IOL sin actualizar'}</span><b class="iolgo">${iolActiva() ? 'Actualizar' : 'Actualizar con IOL'}</b></button>` : AV.strip;
@@ -2189,6 +2217,7 @@ function vInversionesPropio(v, c) {
   $$('details[data-ab]', v).forEach(d => d.addEventListener('toggle', () => { if ($('#invBus', v)?.value.trim()) return; d.open ? UI.abiertos.add(d.dataset.ab) : UI.abiertos.delete(d.dataset.ab); }));
   $('#iolAct')?.addEventListener('click', () => fActualizarIOL(false)); $('#ipAdd').addEventListener('click', fAgregarPlataforma);
   $$('[data-desv]', v).forEach(b => b.addEventListener('click', () => fDesvincular(b.dataset.desv)));
+  $$('[data-cdisp]', v).forEach(b => b.addEventListener('click', () => fCorregirDisponible(b.dataset.cdisp)));
   $('#invBus', v)?.addEventListener('input', (e) => { const q = sinTilde(e.target.value).trim().split(/\s+/).filter(Boolean); let n = 0;
     $$('.ipl', v).forEach(cd => { let k = 0; $$('.icat', cd).forEach(g => { let kg = 0; $$('.ipos', g).forEach(r => { const ok = q.every(w => (r.dataset.k || '').includes(w)); r.hidden = !ok; if (ok) kg++; }); g.hidden = q.length > 0 && kg === 0; if (q.length) g.open = kg > 0; else g.open = UI.abiertos.has(g.dataset.ab); k += kg; });
       cd.hidden = q.length > 0 && k === 0; cd.open = q.length ? k > 0 : UI.abiertos.has(cd.dataset.ab); n += k; });
