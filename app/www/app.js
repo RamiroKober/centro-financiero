@@ -9,7 +9,7 @@ const SES = 'cfp-sesion', dkey = (e) => 'cfp-v3:' + e.toLowerCase();
 const mem = {}; const ls = { get: (k) => { try { return localStorage.getItem(k); } catch (_) { return mem[k] ?? null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) { mem[k] = v; } }, del: (k) => { try { localStorage.removeItem(k); } catch (_) { delete mem[k]; } } };
 let sesion = null; try { sesion = JSON.parse(ls.get(SES)); } catch (_) {}
 let S = null;
-function cargarDatos() { try { const d = JSON.parse(ls.get(dkey(sesion.email))); S = d && d.version === 4 ? d : VACIO_INICIAL(sesion.nombre); S.perfil = S.perfil || { tipo: 'inicial' }; } catch (_) { S = DEMO_INICIAL(sesion.nombre); } guardar(); }
+function cargarDatos() { try { const d = JSON.parse(ls.get(dkey(sesion.email))); S = d && d.version === 4 ? d : VACIO_INICIAL(sesion.nombre); S.perfil = S.perfil || { tipo: 'inicial' }; if (S.modo === 'propio') { S.hoy = hoyISO(); if (!S.altaMes) S.altaMes = [S.hoy.slice(0, 7), ...S.movs.map(m => String(m.fecha).slice(0, 7))].sort()[0]; } } catch (_) { S = DEMO_INICIAL(sesion.nombre); } guardar(); }
 const UI = { oculto: false, accAbiertas: false, filtro: { tipo: '', cuenta: '', ent: '', q: '', mes: '', orden: 'fd' }, gx: { mes: '' }, mon: 'ARS', per: '6M', gFiltro: '', opPlat: '', medioSel: '', notifAbierta: false };
 function guardar() { if (sesion && S) ls.set(dkey(sesion.email), JSON.stringify(S)); }
 const nf0 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
@@ -340,6 +340,7 @@ function vFinanzas(v, c) {
     <a class="hero-link" href="#deudas">Compromisos a pagar: <b>${money(c.deudas)}</b> ${IC.flecha}</a></section>
   ${AV.strip}
   <div class="quick">${[['gasto', 'Gasto', 'gasto'], ['ingreso', 'Ingreso', 'ingreso'], ['transferencia', 'Transferir', 'transferir']].map(([k, t, i]) => `<button type="button" class="chipb" data-acc="${k}">${IC[i]}${t}</button>`).join('')}</div>
+  ${S.modo === 'propio' && mesAlta() === c.mes ? `<button type="button" class="nstrip rc-strip" data-acc="reclasif">${IC.info}<span>${S.movs.some(m => m.reclasif) ? 'Capital inicial reclasificado: ' + money(S.movs.filter(m => m.reclasif).reduce((s2, m) => s2 + toArs(m.importe, m.moneda), 0)) : '¿Empezás a medir este mes? Convertí parte de tu capital inicial en ingreso (por ejemplo, el aguinaldo)'}</span><b class="iolgo">${S.movs.some(m => m.reclasif) ? 'Agregar' : 'Convertir'}</b></button>` : ''}
   ${card(`<h2>Dónde está tu dinero</h2><div class="ents">${ents}</div>`)}
   ${card(`<div class="ch"><h2>Tarjetas de crédito</h2><a class="link" href="#tarjetas">Administrar ${IC.flecha}</a></div><div class="list">${S.tarjetas.map(t => { const r = resumenTarjeta(t);
     return `<a class="row tcrow" href="#tarjetas">${badge(SIG_RED[t.red] || 'TC', COL_RED[t.red] || '#668CD0', 'sm')}<span class="rt"><b class="ell">${esc(t.nombre)} · ${esc(t.emisor)}</b>${tcMon(r)}<small>${t.resumen ? 'Vence ' + fd(t.resumen.vence) + ' · ' + r.estado : 'Falta cargar el resumen'}</small></span><span class="rv"><b>${money(r.deudaTotal)}</b><small>deuda total</small></span>${IC.flecha}</a>`; }).join('')}</div>`)}
@@ -515,7 +516,7 @@ const nuevoId = () => 'm' + Date.now().toString(36) + Math.random().toString(36)
 function centroAcciones() { hoja(cab('Acciones rápidas', '¿Qué querés hacer?') + `<div class="acc abiertas sheetacc">${ACC.map(([id, t, ic]) => `<button class="accb acc-${id}" type="button" data-acc="${id}">${ic}<span>${t}</span></button>`).join('')}</div>`); }
 function abrirAccion(a, d = {}) {
   if (a === 'movimientos') { cerrarHoja(); UI.filtro = { tipo: '', cuenta: '', q: '', mes: '' }; location.hash = 'movimientos'; return; }
-  ({ gasto: fGasto, ingreso: fIngreso, transferencia: fTransferencia, inversion: fInversion, prestamo: fPrestamo, pagotarjeta: fPagoTarjeta, resumen: fResumen, nuevatarjeta: fNuevaTarjeta, meta: fMeta, aportemeta: fAporteMeta, realizada: fRealizada, categoria: fCategoria, borrarcat: fBorrarCat, masinv: masInv, infoinv: infoInv })[a]?.(d);
+  ({ gasto: fGasto, ingreso: fIngreso, transferencia: fTransferencia, inversion: fInversion, prestamo: fPrestamo, pagotarjeta: fPagoTarjeta, resumen: fResumen, nuevatarjeta: fNuevaTarjeta, meta: fMeta, aportemeta: fAporteMeta, realizada: fRealizada, categoria: fCategoria, borrarcat: fBorrarCat, masinv: masInv, infoinv: infoInv, reclasif: fReclasificar })[a]?.(d);
 }
 document.addEventListener('click', (e) => {
   const o = e.target.closest('[data-ojo]'); if (o) { UI.oculto = !UI.oculto; render(); return; }
@@ -572,7 +573,7 @@ function fGasto(d) {
 }
 function fIngreso(d) {
   const f = form({ titulo: 'Registrar ingreso', sub: 'Se acredita en una cuenta de Finanzas',
-    campos: `<label class="big">Importe<input name="importe" inputmode="decimal" placeholder="$ 0" required></label>
+    campos: `${S.modo === 'propio' ? `<button type="button" class="link rc-go" data-acc="reclasif">¿Es plata que ya tenías? Convertir capital inicial en ingreso ${IC.flecha}</button>` : ''}<label class="big">Importe<input name="importe" inputmode="decimal" placeholder="$ 0" required></label>
       <label>Tipo<select name="sub" data-redraw><option>Habitual</option><option>Extraordinario</option><option>Reintegro</option><option>Otro</option></select></label>
       <label class="rcat" hidden>Categoría reintegrada<select name="cat">${S.categorias.map(x => `<option value="${x.id}">${x.corto}</option>`).join('')}</select></label>
       <label>Descripción<input name="desc" placeholder="Ej.: sueldo, aguinaldo" maxlength="60"></label>
@@ -681,8 +682,10 @@ function detalleMov(id) {
     ${m.nota ? `<div class="notabox">${IC.nota}<div><small>Comentario</small><p>${esc(m.nota)}</p></div></div>` : ''}
     ${m.cat ? `<div class="catsel"><label>Categoría<select id="dmCat">${S.categorias.map(x => `<option value="${x.id}" ${x.id === m.cat ? 'selected' : ''}>${esc(x.corto)}</option>`).join('')}</select></label><button class="btn sm" type="button" id="dmGuardar" disabled>Cambiar categoría</button></div>` : ''}
     ${m.tipo === 'venta' ? `<div class="cfg-why">${IC.info}<span>¿La cargaste por error? <b>Anular</b> borra esta venta y saca del disponible de ${esc(plat(m.plat)?.nombre || 'la plataforma')} la plata que había sumado.</span></div>` : ''}
-    <div class="actions">${m.tipo === 'venta' ? '<button class="btn" type="button" id="dmAnular">Anular esta venta</button>' : ''}<button class="btn primary" type="button" data-cerrar>Cerrar</button></div>`, (s) => {
+    ${m.reclasif ? `<div class="cfg-why">${IC.info}<span>Reclasificación de capital inicial: cuenta como ingreso del mes pero no movió plata. Deshacerla solo la saca de los ingresos.</span></div>` : ''}
+    <div class="actions">${m.tipo === 'venta' ? '<button class="btn" type="button" id="dmAnular">Anular esta venta</button>' : ''}${m.reclasif ? '<button class="btn" type="button" id="dmDeshacer">Deshacer</button>' : ''}<button class="btn primary" type="button" data-cerrar>Cerrar</button></div>`, (s) => {
     $('#dmAnular', s)?.addEventListener('click', () => fAnularVenta(m.id));
+    $('#dmDeshacer', s)?.addEventListener('click', () => { S.movs = S.movs.filter(x => x !== m); guardar(); cerrarHoja(); render(); toast('Reclasificación deshecha'); });
     const sel = $('#dmCat', s); if (!sel) return;
     sel.addEventListener('change', () => { $('#dmGuardar', s).disabled = sel.value === m.cat; });
     $('#dmGuardar', s).addEventListener('click', () => { m.cat = sel.value; guardar(); cerrarHoja(); render(); toast('Ahora está en ' + cat(m.cat).corto); });
@@ -1405,12 +1408,12 @@ function vInversiones(v, c) {
 }
 function masInv() {
   const it = (href, ic, t, s) => `<a class="row" href="#${href}" data-cerrar><span class="ri v">${IC[ic]}</span><span class="rt"><b>${t}</b><small>${s}</small></span>${IC.flecha}</a>`;
-  hoja(cab('Más opciones', 'Inversiones') + `<div class="list">${it('operaciones', 'movimientos', 'Historial de operaciones', 'Compras, ventas, aportes y retiros')}${it('aportes', 'transferir', 'Aportes y retiros', 'Lo que pasó de Finanzas a tus plataformas')}${it('analisis-cartera', 'analisis', 'Análisis de cartera', 'Evolución, rendimiento y composición')}${it('cartera-diversificacion', 'inversiones', 'Diversificación', 'Concentración y peso de cada activo')}${it('oportunidades', 'oportunidades', 'Radar', 'Diagnóstico y recomendaciones')}</div>`);
+  hoja(cab('Más opciones', 'Inversiones') + `<div class="list">${it('operaciones', 'movimientos', 'Historial de operaciones', 'Compras, ventas, aportes y retiros')}${it('aportes', 'transferir', 'Aportes y retiros', 'Lo que pasó de Finanzas a tus plataformas')}${it('analisis-cartera', 'analisis', 'Análisis de cartera', 'Evolución, rendimiento y composición')}${it('cartera-diversificacion', 'inversiones', 'Diversificación', 'Concentración y peso de cada activo')}${it('oportunidades', 'oportunidades', 'Radar', 'Indicadores, cotizaciones y diagnóstico')}</div>`);
 }
 function infoInv() {
   const c = calc();
   hoja(cab('Tenencia total', 'Qué incluye') + `<dl class="dl"><dt>Activos valuados</dt><dd>${mI(c.valPos)}</dd><dt>Disponible sin invertir</dt><dd>${mI(c.invertido - c.valPos)}</dd><dt>Tenencia total</dt><dd>${mI(c.invertido)}</dd></dl>
-    <p class="muted small">Suma lo que tenés en Balanz, IOL y BingX, invertido o no. Los valores en dólares se convierten a $ ${nf0.format(S.mep)} (tipo de cambio DEMO fijo); en la versión real se usaría el MEP del día. El botón ${UI.mon} cambia la moneda en que se muestra, no tus activos.</p><div class="actions"><button class="btn primary" type="button" data-cerrar>Entendido</button></div>`);
+    <p class="muted small">Suma lo que tenés en tus plataformas, invertido o no. Los valores en dólares se convierten a $ ${nf0.format(S.mep || 0)} ${S.modo === 'propio' ? '(dólar de referencia del día)' : '(tipo de cambio DEMO fijo)'}. El botón ${UI.mon} cambia la moneda en que se muestra, no tus activos.</p><div class="actions"><button class="btn primary" type="button" data-cerrar>Entendido</button></div>`);
 }
 function vClase(v, clase, c) {
   const ps = S.posiciones.filter(p => p.clase === clase); if (!ps.length) return nf(v);
@@ -2014,6 +2017,209 @@ function vOportPropio(v, c) {
   $$('[data-rg]', v).forEach(dd => dd.addEventListener('toggle', () => { UI['rd' + dd.dataset.rg] = dd.open; }));
 }
 
+
+/* ================= 0.4.0: fotos diarias reales, Inversiones y Análisis de cartera como el prototipo ================= */
+/* Una foto por día con valores reales (sin interpolar ni inventar): valor de hoy y capital aportado (costo + disponible). */
+function fotoHoy() {
+  if (!S || S.modo !== 'propio' || enSetup() || !S.posiciones) return; const c = calc._ult || calc(), d = hoyISO();
+  const f = { d, val: Math.round(c.invertido), apor: Math.round(c.aportadoTotal), pl: {}, cat: {}, ps: {} };
+  c.invPlat.forEach(p => { f.pl[p.id] = [Math.round(p.total), Math.round(p.aportado)]; });
+  S.posiciones.forEach(p => { const k = catDe(p), a = f.cat[k] || [0, 0]; a[0] += vArs(p); a[1] += cArs(p); f.cat[k] = a; f.ps[p.id] = [Math.round(vArs(p)), Math.round(cArs(p))]; });
+  for (const k in f.cat) f.cat[k] = f.cat[k].map(Math.round);
+  S.fotos = S.fotos || []; const u = S.fotos[S.fotos.length - 1];
+  if (u && u.d === d) S.fotos[S.fotos.length - 1] = f; else S.fotos.push(f);
+  if (S.fotos.length > 1100) S.fotos.splice(0, S.fotos.length - 1100);
+}
+/* Serie diaria desde la primera foto: los días sin foto repiten el último valor registrado. */
+function serieReal(sel = 'all') {
+  const F = S.fotos || []; if (!F.length) return [];
+  const get = (f) => sel === 'all' ? [f.val, f.apor] : sel.startsWith('pl:') ? f.pl[sel.slice(3)] : sel.startsWith('cat:') ? f.cat[sel.slice(4)] : sel.startsWith('ps:') ? f.ps[sel.slice(3)] : null;
+  const out = []; let i = 0, ult = null; const hoy = hoyISO();
+  for (let d = F[0].d; d <= hoy; d = diaMas(d, 1)) { while (i < F.length && F[i].d <= d) { ult = F[i]; i++; } const x = ult && get(ult); if (x) out.push({ d, val: x[0], apor: x[1], real: ult.d === d }); if (out.length > 1200) break; }
+  return out;
+}
+const desdeSeg = () => (S.fotos && S.fotos[0]) ? fd(S.fotos[0].d) + '/' + S.fotos[0].d.slice(2, 4) : fd(hoyISO());
+
+/* torta interactiva: tocar un sector o una fila lo selecciona */
+function tortaSel(el, data, centro, sel, onPick) {
+  fig(el, (e, W, H) => {
+    const R = Math.min(W, H) / 2 - 6, r0 = R * 0.6, cx = W / 2, cy = H / 2, tot = data.reduce((s, d) => s + Math.max(0, d.v), 0) || 1;
+    let a = -Math.PI / 2, h = '';
+    const p = (ang, rr) => [cx + rr * Math.cos(ang), cy + rr * Math.sin(ang)].map(n => n.toFixed(2)).join(' ');
+    data.forEach((d, i) => { if (d.v <= 0) return; const frac = d.v / tot, a2 = a + frac * Math.PI * 2 - (frac < 0.999 ? 0.02 : 0.0001), L = a2 - a > Math.PI ? 1 : 0, on = sel == null || sel === i, Rr = sel === i ? R + 4 : R;
+      h += `<path data-i="${i}" d="M${p(a, Rr)} A${Rr} ${Rr} 0 ${L} 1 ${p(a2, Rr)} L${p(a2, r0)} A${r0} ${r0} 0 ${L} 0 ${p(a, r0)}Z" fill="${d.c}" opacity="${on ? 1 : 0.28}" style="cursor:pointer"><title>${esc(d.k)}: ${mI(d.v)}</title></path>`; a = a2 + (frac < 0.999 ? 0.02 : 0.0001); });
+    e.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(centro.join(' '))}">${h}<text x="${cx}" y="${cy - 4}" text-anchor="middle" class="dl">${esc(centro[0])}</text><text x="${cx}" y="${cy + 16}" text-anchor="middle" class="dv">${esc(centro[1])}</text></svg>`;
+    $('svg', e).addEventListener('click', (ev) => { const t = ev.target.closest('path[data-i]'); if (t) onPick(+t.dataset.i); });
+  });
+}
+const leyenda = (data, sel, tot, attr = 'data-ley') => `<div class="ley">${data.map((d, i) => `<button type="button" class="ley-r ${sel === i ? 'lsel' : ''}" ${attr}="${i}"><i style="background:${d.c}"></i><span class="ley-k">${d.ico || ''}${esc(d.k)}</span><b>${mI(d.v)}</b><small>${pct(d.v / (tot || 1), 0)}</small></button>`).join('')}</div>`;
+const COL_CAT = { fija: '#477DC4', mixta: '#48A8BD', variable: '#8068C7', cripto: '#C9733A', liquidez: '#9AA4B5', otros: '#5E6B85' };
+
+/* ---------- Inversiones (como el prototipo, con datos reales) ---------- */
+function vInversionesPropio(v, c) {
+  fotoHoy();
+  S.posiciones.forEach(x => { if (x.origen === 'manual' && x.clase !== 'FCI' && !x.precioFuente && !x.bxCuenta && !x.rinde && x.cant > 0 && Math.abs(x.precio * x.cant - x.costo) < 0.01) x.precioFuente = 'precio de compra'; });
+  if (!FCI_LISTA && !UI.fciPedida && S.posiciones.some(x => x.clase === 'FCI' && x.fondo && !x.fciTipo)) { UI.fciPedida = true; cargarFCI().then(L => { let n = 0; S.posiciones.forEach(x => { const f = x.clase === 'FCI' && x.fondo && L.find(z => z.fondo === x.fondo); if (f && !x.fciTipo) { x.fciTipo = f.tipo; n++; } }); if (n) { guardar(); render(); } }); }
+  const ser = serieReal(), p1 = ser.length > 1 ? periodo(ser, 30) : null, cash = c.invPlat.reduce((s, p) => s + p.cash, 0);
+  const val = c.valPos, cost = c.costoInv, iolP = S.plataformas.find(p => p.tipoCat === 'iol' && p.vinc), viejo = !S.iolTs || Date.now() - S.iolTs > 24 * 3600e3, AV = avisosUI(alertas(c).filter(a => a.uni === 'inv'), 'inv');
+  const porClase = {}; S.posiciones.forEach(p => { porClase[p.clase] = (porClase[p.clase] || 0) + vArs(p); });
+  const clases = Object.entries(porClase).sort((a, b) => b[1] - a[1]);
+  const ops = S.movs.filter(m => ['compra', 'venta'].includes(m.tipo) || m.aporte || m.retiro).sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const cash1 = S.cuentas.find(x => x.plataforma), fin1 = finCuentas().find(x => x.moneda === 'ARS');
+  UI.abiertos = UI.abiertos || new Set(); const ab = (k) => UI.abiertos.has(k) ? 'open' : '';
+  const enUsd = (p) => (p.moneda === 'USD' || p.tipoCat === 'bingx') && S.mep;
+  const chip = (p) => p.vinc || (p.tipoCat === 'bingx' && S.bxConn) ? `<i class="nv nv-v">${p.tipoCat === 'bingx' && S.bxConn && !S.bxConn.guardada ? 'Importada' : 'Vinculada'}</i>` : '';
+  const fila = (x) => { const k = esc(sinTilde(x.ticker + ' ' + x.nombre + ' ' + x.clase + ' ' + (x.bxCuenta ? 'usdt bingx ' + (BX_CUENTAS[x.bxCuenta] || '') : '')));
+    if (x.bxCuenta || x.rinde) { const base = x.rinde ? x.rinde.base : x.costo, nm = x.bxCuenta ? (BX_CUENTAS[x.bxCuenta] || x.nombre) : x.nombre;
+      return `<div class="row ipos" data-k="${k}">${badge('₮', '#1F7A6B', 'sm')}<span class="rt"><b class="ell tkn">${esc(nm)}</b><small class="nmf">${x.rinde ? 'USDT estimado' : 'USDT'}</small></span><span class="rv"><b>${money(x.cant, 'USD')}</b><small class="pl-ars">≈ ${money(vArs(x))}</small>${resTxt(x.cant - base, base, 'USD')}</span></div>`; }
+    const nm = x.ticker && x.ticker !== 'FCI' ? x.ticker : x.nombre, sinCot = x.precioFuente === 'precio de compra';
+    const der = x.moneda === 'USD' ? `<b>${money(valorPos(x), 'USD')}</b><small class="pl-ars">≈ ${money(vArs(x))}</small>${resTxt(valorPos(x) - x.costo, x.costo, 'USD')}` : `<b>${money(vArs(x))}</b>${resTxt(vArs(x) - cArs(x), cArs(x))}`;
+    return `<a class="row ipos" data-k="${k}" href="#activo-${x.id}">${badge(x.ticker && x.ticker !== 'FCI' ? x.ticker.slice(0, 4) : 'FCI', colorDe(plat(x.plat)?.nombre, true), 'sm')}<span class="rt"><b class="ell tkn">${esc(nm)}</b><small class="nmf">${esc(x.clase)}${nm !== x.nombre ? ' · ' + esc(x.nombre) : ''}</small>${sinCot ? '<small class="warn">Sin precio actual: muestra el de compra</small>' : ''}</span><span class="rv">${der}</span>${IC.flecha}</a>`; };
+  const grupo = (p, cat, xs) => { const vv = xs.reduce((s, x) => s + vArs(x), 0), cc = xs.reduce((s, x) => s + cArs(x), 0), kk = p.id + ':' + cat;
+    return `<details class="icat" data-ab="${kk}" ${ab(kk)}><summary><span class="ic-t"><b>${CAT_N[cat]}</b><small>${xs.length} ${xs.length === 1 ? 'activo' : 'activos'}</small></span><span class="ic-v"><b>${money(vv)}</b>${resTxt(vv - cc, cc)}</span><span class="chev">${IC.flecha}</span></summary><div class="list">${xs.map(fila).join('')}</div></details>`; };
+  const plataforma = (p) => { const cats = CAT_ORD.map(k => [k, p.ps.filter(x => catDe(x) === k)]).filter(z => z[1].length), kk = 'pl:' + p.id;
+    const tot = enUsd(p) ? `<b>${money(p.total / S.mep, 'USD')}</b><small class="pl-ars">≈ ${money(p.total)}</small>` : `<b>${mI(p.total)}</b>`;
+    return `<details class="card pc ipl" data-ab="${kk}" ${ab(kk)}><summary><span class="ip-h">${platBadge(p)}<span class="ip-n"><b>${esc(p.nombre)} ${chip(p)}</b><small>${p.ps.length} ${p.ps.length === 1 ? 'activo' : 'activos'}</small></span><span class="ip-v">${tot}</span><span class="chev">${IC.flecha}</span></span>
+      <span class="pl-grid"><span><small>Disponible</small><b>${enUsd(p) ? money(p.cash / S.mep, 'USD') : mI(p.cash)}</b></span><span><small>Aportado</small><b>${mI(p.aportado)}</b></span><span><small>Rendimiento</small><b class="${p.res >= 0 ? 'pos' : 'neg'}">${pct(p.costo ? p.res / p.costo : 0, 1, true)}</b></span><span><small>Aportado en el mes</small><b>${mI(p.aporteMes)}</b></span></span>
+      ${p.ps.length ? distBar(p.ps) : ''}</summary>
+      <div class="ip-body">${p.vinc && p.tipoCat === 'iol' ? `<button type="button" class="link desv" data-desv="${p.id}">Desvincular IOL</button>` : ''}${Math.abs(p.cash) > 0.5 ? `<div class="ip-disp"><span>Disponible sin invertir</span><b>${enUsd(p) ? money(p.cash / S.mep, 'USD') : money(p.cash)}</b><button type="button" class="btn xs" data-cdisp="${p.id}">Corregir</button></div>` : ''}
+      ${cats.map(([k, xs]) => grupo(p, k, xs)).join('') || '<p class="muted small">Sin activos todavía.</p>'}<a class="link ip-ver" href="#plataforma-${p.id}">Ver ficha de ${esc(p.nombre)} ${IC.flecha}</a></div></details>`; };
+  const barra = iolP ? `<button type="button" class="nstrip ${viejo ? 'w' : 'ok'} iolbar" id="iolAct">${IC.reloj}<span>${S.iolHora ? 'Precios de IOL: ' + S.iolHora + ' · ' + hace(S.iolTs) : 'Precios de IOL sin actualizar'}</span><b class="iolgo">${iolActiva() ? 'Actualizar' : 'Actualizar con IOL'}</b></button>` : AV.strip;
+  const varTxt = p1 ? `<span class="iv-top"><b>${p1.g >= 0 ? '▲' : '▼'} ${pct(Math.abs(p1.r), 2)}</b><small>${ser.length > 30 ? 'último mes' : 'desde el ' + desdeSeg()}</small></span><span class="iv-amt">(${mI(p1.g, true)})</span><span class="fig spark" id="fSp"></span><small class="iv-note">rendimiento sin contar aportes</small>`
+    : `<span class="iv-top"><b>${cost ? pct((val - cost) / cost, 2, true) : '—'}</b><small>sobre lo invertido</small></span><span class="iv-amt">(${mI(val - cost, true)})</span><small class="iv-note">La curva diaria arranca hoy: se arma con cada día que abras Neto.</small>`;
+  v.innerHTML = `${tickerReal()}
+  <section class="hero inv invh ${AV.chip ? 'conaviso' : ''}"><div class="hero-top"><span class="ht-l">Tenencia total<button class="ib-h" type="button" data-acc="infoinv" aria-label="Qué incluye la tenencia total">${IC.info}</button>${monToggle('h')}</span><span class="hero-tools">${AV.chip}${ojo()}</span></div>
+    <a href="#analisis-cartera" class="hero-main" aria-label="Ver análisis de cartera"><span class="hero-amt">${mI(c.invertido)}</span>${IC.flecha}</a>
+    <div class="invh-grid"><a class="invh-var" href="#analisis-cartera">${varTxt}</a>
+      <div class="invh-acc"><button type="button" data-acc="transferencia" ${cash1 ? `data-destino="${cash1.id}"` : ''} ${fin1 ? `data-cuenta="${fin1.id}"` : ''}>${IC.aportar}<span>Aportar</span></button><button type="button" data-acc="transferencia" ${cash1 ? `data-cuenta="${cash1.id}"` : ''} ${fin1 ? `data-destino="${fin1.id}"` : ''}>${IC.retirar}<span>Retirar</span></button><button type="button" data-acc="inversion">${IC.invertir}<span>Operar</span></button><button type="button" data-acc="masinv">${IC.mas3}<span>Más</span></button></div></div></section>
+  <div class="invsheet">
+  ${barra}
+  ${card(`<div class="ch"><h2>Para invertir ahora</h2><a class="link" href="#aportes">Aportes del mes ${IC.flecha}</a></div><b class="pia">${mI(cash)}</b><p class="muted small" style="margin:2px 0 10px">Disponible sin invertir dentro de tus plataformas. Ya cuenta como Inversiones.</p>
+    <div class="pinp">${c.invPlat.map(p => `<a href="#plataforma-${p.id}">${platBadge(p, 'xs')}<span>${esc(p.nombre)}</span><b>${p.cc ? money(p.cc.saldo, p.cc.moneda) : '—'}</b></a>`).join('')}</div>`)}
+  ${clases.length ? `<section class="expl"><h2>Explorá tu cartera</h2><div class="chips-x">${clases.map(([k, x]) => `<a class="chipx" href="#clase-${encodeURIComponent(k)}"><span class="cxi">${IC[ICLASE[k]] || IC.inversiones}</span><span><b>${esc(k)}</b><small>${pct(x / (c.valPos || 1), 0)}</small></span></a>`).join('')}</div></section>` : ''}
+  ${S.posiciones.length > 3 ? `<label class="ibus"><input id="invBus" type="search" autocomplete="off" placeholder="Buscar por ticker (ej.: BCAHA, GGAL, USDT)"></label><p class="muted small" id="invBusNo" hidden>Ningún activo coincide con esa búsqueda.</p>` : ''}
+  <h2 class="gh2">Tus plataformas</h2>
+  ${c.invPlat.map(plataforma).join('')}
+  <button type="button" class="btn addbig" id="ipAdd">${IC.plus} Agregar plataforma</button>
+  ${ops.length ? card(`<h2>Historial de operaciones</h2><div class="list">${ops.slice(0, 3).map(movFila).join('')}</div>${verTodos('operaciones', 'Ver todas las operaciones')}`) : ''}
+  </div>`;
+  UI.flash = false; enlazarTicker();
+  if (p1) spark($('#fSp'), p1.pts.map(p => p.val - p.apor - (p1.pts[0].val - p1.pts[0].apor)));
+  $$('details[data-ab]', v).forEach(d => d.addEventListener('toggle', () => { if ($('#invBus', v)?.value.trim()) return; d.open ? UI.abiertos.add(d.dataset.ab) : UI.abiertos.delete(d.dataset.ab); }));
+  $('#iolAct')?.addEventListener('click', () => fActualizarIOL(false)); $('#ipAdd').addEventListener('click', fAgregarPlataforma);
+  $$('[data-desv]', v).forEach(b => b.addEventListener('click', () => fDesvincular(b.dataset.desv)));
+  $$('[data-cdisp]', v).forEach(b => b.addEventListener('click', () => fCorregirDisponible(b.dataset.cdisp)));
+  $('#invBus', v)?.addEventListener('input', (e) => { const q = sinTilde(e.target.value).trim().split(/\s+/).filter(Boolean); let n = 0;
+    $$('.ipl', v).forEach(cd => { let k = 0; $$('.icat', cd).forEach(g => { let kg = 0; $$('.ipos', g).forEach(r => { const ok = q.every(w => (r.dataset.k || '').includes(w)); r.hidden = !ok; if (ok) kg++; }); g.hidden = q.length > 0 && kg === 0; g.open = q.length ? kg > 0 : UI.abiertos.has(g.dataset.ab); k += kg; });
+      cd.hidden = q.length > 0 && k === 0; cd.open = q.length ? k > 0 : UI.abiertos.has(cd.dataset.ab); n += k; });
+    $('#invBusNo', v).hidden = !q.length || n > 0; });
+}
+
+/* ---------- Análisis de cartera en 5 vistas ---------- */
+const SLIDES = [['balance', 'Balance'], ['plataformas', 'Plataformas'], ['renta', 'Renta fija y variable'], ['composicion', 'Composición'], ['evolucion', 'Evolución']];
+function vCarteraPropio(v, c) {
+  fotoHoy();
+  const A = UI.ac = UI.ac || { s: 'balance', bal: 'pl', pl: null, cat: null, crit: 'pl', path: [], evo: 'all', per: 'Todo' };
+  const ps = S.posiciones.filter(p => vArs(p) > 0), val = ps.reduce((s, p) => s + vArs(p), 0), cost = ps.reduce((s, p) => s + cArs(p), 0), res = val - cost;
+  const platsD = c.invPlat.filter(p => p.val > 0).map(p => ({ k: p.nombre, v: p.val, cst: p.costo, c: colorDe(p.nombre, true), id: p.id, ico: platBadge(p, 'xs') }));
+  const catsD = CAT_ORD.map(k => { const xs = ps.filter(p => catDe(p) === k); return { k: CAT_N[k], id: k, v: xs.reduce((s, p) => s + vArs(p), 0), cst: xs.reduce((s, p) => s + cArs(p), 0), c: COL_CAT[k] }; }).filter(d => d.v > 0);
+  const kpis = (vv, cc) => `<div class="ak"><div><small>Capital invertido</small><b>${mI(cc)}</b></div><div><small>Valuación actual</small><b>${mI(vv)}</b></div><div><small>Ganancia o pérdida</small><b class="${vv - cc >= 0 ? 'pos' : 'neg'}">${mI(vv - cc, true)}</b></div><div><small>Rendimiento</small><b class="${vv - cc >= 0 ? 'pos' : 'neg'}">${pct(cc ? (vv - cc) / cc : 0, 1, true)}</b></div></div>`;
+  const lista = (xs) => `<div class="list">${xs.sort((a, b) => vArs(b) - vArs(a)).map(p => { const r = vArs(p) - cArs(p); return `<a class="row" href="#activo-${p.id}"><span class="rt"><b class="ell tkn">${esc(p.ticker && p.ticker !== 'FCI' ? p.ticker : p.nombre)}</b><small class="nmf">${esc(p.clase)} · ${esc(plat(p.plat)?.nombre || '')}</small></span><span class="rv"><b>${mI(vArs(p))}</b>${resTxt(r, cArs(p))}</span>${IC.flecha}</a>`; }).join('')}</div>`;
+  const nav = `<div class="sl-nav" role="tablist">${SLIDES.map(([k, t], i) => `<button type="button" role="tab" data-sl="${k}" aria-selected="${A.s === k}"><i>${i + 1}</i>${t}</button>`).join('')}</div>`;
+  const idx = SLIDES.findIndex(z => z[0] === A.s), pie = `<div class="sl-pie"><button type="button" class="btn sm" data-slm="-1" ${idx === 0 ? 'disabled' : ''}>‹ Anterior</button><span class="sl-dots">${SLIDES.map((z, i) => `<i class="${i === idx ? 'on' : ''}"></i>`).join('')}</span><button type="button" class="btn sm" data-slm="1" ${idx === SLIDES.length - 1 ? 'disabled' : ''}>Siguiente ›</button></div>`;
+  let body = '', after = () => {};
+  if (!ps.length && A.s !== 'evolucion') body = card(`<div class="estvac">${IC.analisis}<span><b>Todavía no hay inversiones cargadas</b><small>Cargalas en Inversiones y acá vas a ver su composición.</small></span></div>`);
+  else if (A.s === 'balance') {
+    const D = A.bal === 'cat' ? catsD : platsD;
+    body = card(`<h2>Balance general</h2>${kpis(val, cost)}
+      <div class="seg2" role="group"><button type="button" data-bal="pl" aria-pressed="${A.bal === 'pl'}">Por plataforma</button><button type="button" data-bal="cat" aria-pressed="${A.bal === 'cat'}">Por categoría</button></div>
+      <div class="fig torta" id="tB"></div>${leyenda(D, null, val)}<p class="muted small">No incluye lo disponible sin invertir (${mI(c.invPlat.reduce((s, p) => s + p.cash, 0))}). Valores de hoy.</p>`);
+    after = () => tortaSel($('#tB'), D, ['Valuación', mI(val)], null, (i) => { if (A.bal === 'pl') { A.s = 'plataformas'; A.pl = D[i].id; } else { A.s = 'renta'; A.cat = D[i].id; } render(); });
+  } else if (A.s === 'plataformas') {
+    const si = platsD.findIndex(d => d.id === A.pl), selP = si >= 0 ? c.invPlat.find(p => p.id === A.pl) : null;
+    let det = '';
+    if (selP) { const cats = CAT_ORD.map(k => { const xs = selP.ps.filter(p => catDe(p) === k && vArs(p) > 0); return { k: CAT_N[k], v: xs.reduce((s, p) => s + vArs(p), 0), c: COL_CAT[k], xs }; }).filter(d => d.v > 0);
+      det = `<div class="sl-det"><div class="sl-dh">${platBadge(selP)}<span><b>${esc(selP.nombre)}</b><small>${pct(selP.val / (val || 1), 0)} de tu cartera</small></span></div>${kpis(selP.val, selP.costo)}
+        <div class="mini">${cats.map(d => `<div><span><i style="background:${d.c}"></i>${esc(d.k)}</span><b>${mI(d.v)}</b><span class="bar"><i style="width:${(d.v / (selP.val || 1) * 100).toFixed(1)}%;background:${d.c}"></i></span></div>`).join('')}</div>
+        <details class="sl-ins"><summary>Ver ${selP.ps.length} ${selP.ps.length === 1 ? 'activo' : 'activos'} ${IC.flecha}</summary>${lista(selP.ps.filter(p => vArs(p) > 0))}</details>
+        ${selP.cash > 0.5 ? `<p class="muted small">Además tiene ${mI(selP.cash)} disponibles sin invertir.</p>` : ''}<a class="link" href="#plataforma-${selP.id}">Ir a ${esc(selP.nombre)} ${IC.flecha}</a></div>`; }
+    body = card(`<h2>Distribución por plataforma</h2><div class="fig torta" id="tP"></div>${leyenda(platsD, si >= 0 ? si : null, val)}${det || '<p class="muted small">Tocá una plataforma para ver su composición.</p>'}`);
+    after = () => tortaSel($('#tP'), platsD, si >= 0 ? [platsD[si].k, mI(platsD[si].v)] : ['Plataformas', String(platsD.length)], si >= 0 ? si : null, (i) => { A.pl = A.pl === platsD[i].id ? null : platsD[i].id; render(); });
+  } else if (A.s === 'renta') {
+    const si = catsD.findIndex(d => d.id === A.cat), fv = (k) => catsD.filter(d => k.includes(d.id)).reduce((s, d) => s + d.v, 0);
+    let det = '';
+    if (si >= 0) { const d = catsD[si], xs = ps.filter(p => catDe(p) === d.id), porCl = {}; xs.forEach(p => { porCl[p.clase] = (porCl[p.clase] || 0) + vArs(p); });
+      det = `<div class="sl-det"><div class="sl-dh"><span class="sq" style="background:${d.c}"></span><span><b>${esc(d.k)}</b><small>${pct(d.v / (val || 1), 0)} de tu cartera</small></span></div>${kpis(d.v, d.cst)}
+        <div class="mini">${Object.entries(porCl).sort((a, b) => b[1] - a[1]).map(([k, x]) => `<div><span>${esc(k)}</span><b>${mI(x)}</b><span class="bar"><i style="width:${(x / (d.v || 1) * 100).toFixed(1)}%;background:${d.c}"></i></span></div>`).join('')}</div>
+        <details class="sl-ins" open><summary>${xs.length} ${xs.length === 1 ? 'instrumento' : 'instrumentos'} ${IC.flecha}</summary>${lista(xs)}</details></div>`; }
+    body = card(`<h2>Renta fija y renta variable</h2><div class="rf2"><div><small>Renta fija</small><b>${pct(fv(['fija']) / (val || 1), 0)}</b><span>${mI(fv(['fija']))}</span></div><div><small>Renta variable</small><b>${pct(fv(['variable']) / (val || 1), 0)}</b><span>${mI(fv(['variable']))}</span></div></div>
+      <div class="fig torta" id="tR"></div>${leyenda(catsD, si >= 0 ? si : null, val)}
+      <p class="muted small">Renta mixta, cripto y lo sin clasificar se muestran aparte para no mezclar conceptos. Cada clasificación sale del tipo de instrumento o de la categoría oficial del fondo; la podés corregir en la ficha del activo.</p>${det || '<p class="muted small">Tocá una categoría para ver qué tiene adentro.</p>'}`);
+    after = () => tortaSel($('#tR'), catsD, si >= 0 ? [catsD[si].k, mI(catsD[si].v)] : ['Categorías', String(catsD.length)], si >= 0 ? si : null, (i) => { A.cat = A.cat === catsD[i].id ? null : catsD[i].id; render(); });
+  } else if (A.s === 'composicion') {
+    const NIV = { pl: ['plat', 'cat', 'clase', 'tk'], tipo: ['clase', 'tk'], tk: ['tk'], mon: ['mon', 'tk'], sector: [] };
+    const nombreNiv = { plat: (p) => plat(p.plat)?.nombre || '—', cat: (p) => CAT_N[catDe(p)], clase: (p) => p.clase, tk: (p) => p.ticker && p.ticker !== 'FCI' ? p.ticker : p.nombre, mon: (p) => p.moneda === 'USD' ? 'Dólares' : /cedear/i.test(p.clase) ? 'Pesos (sigue al dólar)' : ['Cripto', 'Stablecoin'].includes(p.clase) ? 'Cripto' : 'Pesos' };
+    const niv = NIV[A.crit] || NIV.pl, path = A.path.slice(0, Math.max(0, niv.length - 1));
+    let xs = ps; path.forEach((val2, i) => { xs = xs.filter(p => nombreNiv[niv[i]](p) === val2); });
+    const nivAct = niv[path.length], grupos = {}; xs.forEach(p => { const k = nombreNiv[nivAct] ? nombreNiv[nivAct](p) : '—'; (grupos[k] = grupos[k] || { k, v: 0, ids: [] }).v += vArs(p); grupos[k].ids.push(p.id); });
+    const D = Object.values(grupos).sort((a, b) => b.v - a.v).map((g, i) => ({ ...g, c: nivAct === 'plat' ? colorDe(g.k, true) : nivAct === 'cat' ? COL_CAT[CAT_ORD.find(k => CAT_N[k] === g.k)] || PAL[i % PAL.length] : PAL[i % PAL.length] })), tot = xs.reduce((s, p) => s + vArs(p), 0);
+    const migas = `<div class="migas"><button type="button" data-mg="0">Cartera total</button>${path.map((p, i) => `<span>›</span><button type="button" data-mg="${i + 1}">${esc(p)}</button>`).join('')}</div>`;
+    body = card(`<h2>Composición detallada</h2><div class="crit">${[['pl', 'Plataforma'], ['tipo', 'Tipo de activo'], ['tk', 'Instrumento'], ['mon', 'Moneda'], ['sector', 'Sector']].map(([k, t]) => `<button type="button" data-crit="${k}" aria-pressed="${A.crit === k}">${t}</button>`).join('')}</div>
+      ${A.crit === 'sector' ? '<div class="cfg-why">' + IC.info + '<span>Todavía no hay una fuente gratuita y confiable con el sector de cada activo, así que esta vista queda vacía en lugar de inventar datos.</span></div>' : `${migas}<div class="fig torta" id="tC"></div>${leyenda(D, null, tot)}<p class="muted small">${nivAct === 'tk' ? 'Tocá un instrumento para abrir su ficha.' : 'Tocá un sector de la torta o una fila para profundizar.'}</p>`}`);
+    const pick = (i) => { const g = D[i]; if (!g) return; if (nivAct === 'tk') { if (g.ids.length === 1) location.hash = 'activo-' + g.ids[0]; return; } A.path = [...path, g.k]; render(); };
+    after = () => { if (A.crit !== 'sector') tortaSel($('#tC'), D, [path.length ? path[path.length - 1] : 'Cartera', mI(tot)], null, pick); $$('[data-ley]', v).forEach(b => b.addEventListener('click', () => pick(+b.dataset.ley))); $$('[data-mg]', v).forEach(b => b.addEventListener('click', () => { A.path = path.slice(0, +b.dataset.mg); render(); })); $$('[data-crit]', v).forEach(b => b.addEventListener('click', () => { A.crit = b.dataset.crit; A.path = []; render(); })); };
+  } else if (A.s === 'evolucion') {
+    const opts = [['all', 'Cartera completa'], ...c.invPlat.map(p => ['pl:' + p.id, p.nombre]), ...CAT_ORD.filter(k => catsD.some(d => d.id === k)).map(k => ['cat:' + k, CAT_N[k]]), ...S.posiciones.map(p => ['ps:' + p.id, (p.ticker && p.ticker !== 'FCI' ? p.ticker : p.nombre)])];
+    if (!opts.some(o => o[0] === A.evo)) A.evo = 'all';
+    const ser = serieReal(A.evo), PERS = { '1S': 7, '1M': 30, '3M': 91, '6M': 182, Todo: 1e9 }, n = PERS[A.per] || 1e9;
+    const pr = ser.length > 1 ? periodo(ser, n) : null, kc = pr && pr.g >= 0 ? 'pos' : 'neg', u = ser[ser.length - 1];
+    const ultF = (S.fotos || []).slice(-1)[0];
+    body = card(`<h2>Evolución</h2><label class="evo-sel">Ver<select id="evoSel">${opts.map(([k, t]) => `<option value="${k}" ${k === A.evo ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
+      ${pr ? `<div class="evo-h"><div><b class="evo-pct ${kc}">${pct(pr.r, 2, true)}</b><span class="evo-sub"><span class="evo-chip ${kc}">${pr.g >= 0 ? '▲' : '▼'} ${mI(pr.g, true)}</span><span class="muted">${A.per === 'Todo' ? 'desde el ' + fd(pr.desde) : PER[A.per] ? PER[A.per][1] : ''}</span></span></div></div>
+        <p class="muted small evo-lbl">Rendimiento sin contar el dinero que aportaste (los aportes y retiros se descuentan).</p><div class="fig evo" id="fEvo"></div>
+        <div class="evo-foot"><div class="persel" role="group">${Object.keys(PERS).map(k => `<button type="button" data-per2="${k}" aria-pressed="${k === A.per}">${k}</button>`).join('')}</div><div class="legend"><span><i class="dot" style="background:#8068C7"></i>Valuación</span><span><i class="dash"></i>${A.evo.startsWith('ps:') ? 'Costo' : 'Capital aportado'}</span></div></div>
+        <dl class="dl"><dt>Valor al inicio</dt><dd>${mI(pr.V0)}</dd><dt>Valor hoy</dt><dd>${mI(pr.V1)}</dd><dt>Aportes netos del período</dt><dd>${mI(pr.A, true)}</dd><dt>Variación por mercado</dt><dd class="${kc}">${mI(pr.g, true)}</dd></dl>`
+      : `<div class="estvac">${IC.analisis}<span><b>Seguimiento desde el ${desdeSeg()}</b><small>Neto guarda una foto real de tu cartera cada día que la abrís. Con dos días ya vas a ver la curva; no se completan días hacia atrás con datos inventados.${u ? ' Valor de hoy: ' + mI(u.val) + '.' : ''}</small></span></div>`}
+      <p class="muted small">Seguimiento desde el ${desdeSeg()} · última foto ${ultF ? fd(ultF.d) : '—'}${(S.fotos || []).length > 1 ? ' · los días sin foto repiten el último valor registrado' : ''}.</p>`);
+    after = () => { if (pr) areaEvo($('#fEvo'), pr.pts); $('#evoSel', v).addEventListener('change', (e) => { A.evo = e.target.value; render(); }); $$('[data-per2]', v).forEach(b => b.addEventListener('click', () => { A.per = b.dataset.per2; render(); })); };
+  }
+  v.innerHTML = `${tabsAnalisis('cartera')}${nav}<div class="sl-body" id="slBody">${body}</div>${pie}`;
+  after();
+  if (A.s !== 'composicion') $$('[data-ley]', v).forEach(b => b.addEventListener('click', () => { const i = +b.dataset.ley;
+    if (A.s === 'balance') { const D = A.bal === 'cat' ? catsD : platsD; if (A.bal === 'pl') { A.s = 'plataformas'; A.pl = D[i].id; } else { A.s = 'renta'; A.cat = D[i].id; } }
+    else if (A.s === 'plataformas') A.pl = A.pl === platsD[i].id ? null : platsD[i].id; else if (A.s === 'renta') A.cat = A.cat === catsD[i].id ? null : catsD[i].id; render(); }));
+  $$('[data-sl]', v).forEach(b => b.addEventListener('click', () => { A.s = b.dataset.sl; render(); }));
+  $$('[data-slm]', v).forEach(b => b.addEventListener('click', () => { const j = idx + (+b.dataset.slm); if (SLIDES[j]) { A.s = SLIDES[j][0]; render(); window.scrollTo(0, 0); } }));
+  $$('[data-bal]', v).forEach(b => b.addEventListener('click', () => { A.bal = b.dataset.bal; render(); }));
+  $(`[data-sl="${A.s}"]`, v)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  const sb = $('#slBody', v); let x0 = null, y0 = null;
+  sb.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  sb.addEventListener('touchend', (e) => { if (x0 == null || e.target.closest('.fig.evo,.migas,.crit,.sl-nav')) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null; if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.6) { const j = idx + (dx < 0 ? 1 : -1); if (SLIDES[j]) { A.s = SLIDES[j][0]; render(); } } });
+}
+
+/* ---------- Finanzas: convertir capital inicial en ingreso (reclasificación, no mueve plata) ---------- */
+const mesAlta = () => S.altaMes || (S.altaMes = [hoyISO().slice(0, 7), ...S.movs.map(m => String(m.fecha).slice(0, 7))].sort()[0]);
+const reclasDe = (cid) => S.movs.filter(m => m.reclasif && m.cuenta === cid).reduce((s, m) => s + m.importe, 0);
+function fReclasificar(d = {}) {
+  const cs = finCuentas().filter(x => x.saldo > 0); if (!cs.length) { toast('No hay cuentas con saldo para reclasificar'); return; }
+  const ref = (c0) => (c0.capIni != null ? c0.capIni : c0.saldo) - reclasDe(c0.id);
+  const c00 = cs.find(x => x.id === d.cuenta) || cs.find(x => x.moneda === 'ARS') || cs[0];
+  const f = form({ titulo: 'Convertir capital inicial en ingreso', sub: 'Reclasificación: no mueve plata', fin: (r) => { toast(r.titulo); render(); },
+    campos: `<div class="cfg-why">${IC.info}<span>Tomás una parte de la plata que ya tenías y la contás como ingreso del mes (por ejemplo, el aguinaldo) para empezar a medir tus gastos. <b>El saldo de la cuenta no cambia</b> y tu patrimonio tampoco.</span></div>
+      <label>Cuenta donde está ese capital<select name="cuenta" data-redraw>${cs.map(x => `<option value="${x.id}" ${x.id === c00.id ? 'selected' : ''}>${esc(nombreDe(x.id))} · ${money(x.saldo, x.moneda)}</option>`).join('')}</select></label>
+      <p class="muted small rc-ref"></p>
+      <div class="two"><label>Cómo lo indicás<select name="modo" data-redraw><option value="imp">Importe</option><option value="pct">Porcentaje</option></select></label><label><span class="rc-lab">Importe</span><input name="val" inputmode="decimal" placeholder="0"></label></div>
+      <label>Tipo de ingreso<select name="sub"><option>Aguinaldo</option><option>Sueldo</option><option>Extraordinario</option><option>Otro</option></select></label>${fechaCampo()}`,
+    validar: (x) => { const c0 = cuenta(x.cuenta), r = ref(c0), imp = x.modo === 'pct' ? r * num(x.val) / 100 : num(x.val); return !(imp > 0) ? [{ t: 'Ingresá un importe o porcentaje mayor a cero.' }] : imp > r + 0.005 ? [{ t: `No puede superar el capital inicial que queda: ${money(r, c0.moneda)}.` }] : []; },
+    efecto: (x) => { const c0 = cuenta(x.cuenta), r = ref(c0), imp = x.modo === 'pct' ? r * num(x.val) / 100 : num(x.val); return imp > 0 ? `ingresos del mes <b>+${money(toArs(imp, c0.moneda))}</b> (${esc(x.sub)}) · saldo de ${esc(nombreDe(c0.id))} sin cambios: ${money(c0.saldo, c0.moneda)} · capital inicial de referencia ${money(r, c0.moneda)} → ${money(r - imp, c0.moneda)}` : ''; },
+    aplicar: (x) => { const c0 = cuenta(x.cuenta), r = ref(c0), imp = Math.round((x.modo === 'pct' ? r * num(x.val) / 100 : num(x.val)) * 100) / 100;
+      if (c0.capIni == null) c0.capIni = c0.saldo;
+      const m = { id: nuevoId(), fecha: x.fecha, tipo: 'ingreso', sub: x.sub, desc: x.sub + ' · capital inicial', importe: imp, moneda: c0.moneda, cuenta: c0.id, reclasif: true }; S.movs.push(m);
+      return { id: m.id, titulo: 'Capital inicial reclasificado', efecto: `${money(imp, c0.moneda)} cuentan como ingreso (${esc(x.sub)}). El saldo de la cuenta no cambió.` }; } });
+  f._redraw = (x) => { const c0 = cuenta(x.cuenta); $('.rc-ref', f).textContent = `Capital inicial de referencia: ${money(ref(c0), c0.moneda)}${c0.capIni == null ? ' (el saldo actual de la cuenta)' : ''}.`; $('.rc-lab', f).textContent = x.modo === 'pct' ? 'Porcentaje (%)' : 'Importe'; };
+  f._redraw(Object.fromEntries(new FormData(f)));
+}
+
 /* ================= VERSIÓN REAL: fuentes de datos y conexión con IOL ================= */
 const http = async (url, opt = {}) => { const r = await fetch(url, opt); let j = null; try { j = await r.json(); } catch (_) {} return { ok: r.ok, status: r.status, j }; };
 const ahoraTxt = () => new Date().toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -2219,54 +2425,6 @@ function catDe(x) {
   return 'otros';
 }
 const resTxt = (r, base, mon = 'ARS') => `<small class="${r >= 0 ? 'st-ok' : 'st-neg'}">${money(r, mon, true)} (${pct(base ? r / base : 0, 1, true)})</small>`;
-function vInversionesPropio(v, c) {
-  const val = S.posiciones.reduce((s, p) => s + vArs(p), 0), cost = S.posiciones.reduce((s, p) => s + cArs(p), 0), res = val - cost;
-  const iolP = S.plataformas.find(p => p.tipoCat === 'iol' && p.vinc), AV = avisosUI(alertas(c).filter(a => a.uni === 'inv'), 'inv');
-  const viejo = !S.iolTs || Date.now() - S.iolTs > 24 * 3600e3;
-  if (!FCI_LISTA && !UI.fciPedida && S.posiciones.some(x => x.clase === 'FCI' && x.fondo && !x.fciTipo)) { UI.fciPedida = true; cargarFCI().then(L => { let n = 0; S.posiciones.forEach(x => { const f = x.clase === 'FCI' && x.fondo && L.find(z => z.fondo === x.fondo); if (f && !x.fciTipo) { x.fciTipo = f.tipo; n++; } }); if (n) { guardar(); render(); } }); }
-  S.posiciones.forEach(x => { if (x.origen === 'manual' && x.clase !== 'FCI' && !x.precioFuente && !x.bxCuenta && !x.rinde && x.cant > 0 && Math.abs(x.precio * x.cant - x.costo) < 0.01) x.precioFuente = 'precio de compra'; });
-  UI.abiertos = UI.abiertos || new Set();
-  const ab = (k) => UI.abiertos.has(k) ? 'open' : '';
-  const enUsd = (p) => (p.moneda === 'USD' || p.tipoCat === 'bingx') && S.mep;
-  const chip = (p) => p.vinc || (p.tipoCat === 'bingx' && S.bxConn) ? `<i class="nv nv-v">${p.tipoCat === 'bingx' && S.bxConn && !S.bxConn.guardada ? 'Importada' : 'Vinculada'}</i>` : '';
-  const fila = (x) => { const k = esc(sinTilde(x.ticker + ' ' + x.nombre + ' ' + x.clase + ' ' + (x.bxCuenta ? 'usdt bingx ' + (BX_CUENTAS[x.bxCuenta] || '') : '')));
-    if (x.bxCuenta || x.rinde) { const base = x.rinde ? x.rinde.base : x.costo, nm = x.bxCuenta ? (BX_CUENTAS[x.bxCuenta] || x.nombre) : x.nombre;
-      return `<div class="row ipos" data-k="${k}">${badge('₮', '#1F7A6B', 'sm')}<span class="rt"><b class="ell tkn">${esc(nm)}</b><small class="nmf">${x.rinde ? 'USDT estimado' : 'USDT'}</small><small>${esc(x.precioHora ? 'Dato de ' + x.precioHora : x.rinde ? 'tasa ' + x.rinde.apr + '% anual' : '')}</small></span><span class="rv"><b>${money(x.cant, 'USD')}</b><small class="pl-ars">≈ ${money(vArs(x))}</small>${resTxt(x.cant - base, base, 'USD')}</span></div>`; }
-    const nm = x.ticker && x.ticker !== 'FCI' ? x.ticker : x.nombre, sinCot = x.precioFuente === 'precio de compra';
-    const der = x.moneda === 'USD' ? `<b>${money(valorPos(x), 'USD')}</b><small class="pl-ars">≈ ${money(vArs(x))}</small>${resTxt(valorPos(x) - x.costo, x.costo, 'USD')}` : `<b>${money(vArs(x))}</b>${resTxt(vArs(x) - cArs(x), cArs(x))}`;
-    return `<a class="row ipos" data-k="${k}" href="#activo-${x.id}">${badge(x.ticker && x.ticker !== 'FCI' ? x.ticker.slice(0, 4) : 'FCI', colorDe(plat(x.plat)?.nombre, true), 'sm')}<span class="rt"><b class="ell tkn">${esc(nm)}</b><small class="nmf">${esc(x.clase)}${nm !== x.nombre ? ' · ' + esc(x.nombre) : ''}</small>${sinCot ? '<small class="warn">Sin precio actual: muestra el de compra</small>' : ''}</span><span class="rv">${der}</span>${IC.flecha}</a>`; };
-  const grupo = (p, cat, xs) => { const vv = xs.reduce((s, x) => s + vArs(x), 0), cc = xs.reduce((s, x) => s + cArs(x), 0), kk = p.id + ':' + cat;
-    return `<details class="icat" data-ab="${kk}" ${ab(kk)}><summary><span class="ic-t"><b>${CAT_N[cat]}</b><small>${xs.length} ${xs.length === 1 ? 'activo' : 'activos'}</small></span><span class="ic-v"><b>${money(vv)}</b>${resTxt(vv - cc, cc)}</span><span class="chev">${IC.flecha}</span></summary><div class="list">${xs.map(fila).join('')}</div></details>`; };
-  const plataforma = (p) => { const cats = CAT_ORD.map(k => [k, p.ps.filter(x => catDe(x) === k)]).filter(z => z[1].length), kk = 'pl:' + p.id;
-    const tot = enUsd(p) ? `<b>${money(p.total / S.mep, 'USD')}</b><small class="pl-ars">≈ ${money(p.total)}</small>` : `<b>${money(p.total)}</b>`;
-    return `<details class="card pc ipl" data-ab="${kk}" ${ab(kk)}><summary class="ip-h">${platBadge(p)}<span class="ip-n"><b>${esc(p.nombre)} ${chip(p)}</b><small>${p.ps.length} ${p.ps.length === 1 ? 'activo' : 'activos'}</small></span><span class="ip-v">${tot}${p.ps.length ? resTxt(p.res, p.costo) : ''}</span><span class="chev">${IC.flecha}</span></summary>
-      <div class="ip-body">${p.vinc && p.tipoCat === 'iol' ? `<button type="button" class="link desv" data-desv="${p.id}">Desvincular IOL</button>` : ''}${Math.abs(p.cash) > 0.5 ? `<div class="ip-disp"><span>Disponible sin invertir</span><b>${enUsd(p) ? money(p.cash / S.mep, 'USD') : money(p.cash)}</b><button type="button" class="btn xs" data-cdisp="${p.id}">Corregir</button></div>` : ''}
-      ${cats.map(([k, xs]) => grupo(p, k, xs)).join('') || '<p class="muted small">Sin activos todavía.</p>'}<a class="link ip-ver" href="#plataforma-${p.id}">Ver ficha de ${esc(p.nombre)} ${IC.flecha}</a></div></details>`; };
-  const porCat = CAT_ORD.map(k => { const xs = S.posiciones.filter(x => catDe(x) === k); return [k, xs.reduce((s, x) => s + vArs(x), 0), xs.reduce((s, x) => s + cArs(x), 0), xs.length]; }).filter(z => z[3]);
-  const barra = iolP ? `<button type="button" class="nstrip ${viejo ? 'w' : 'ok'} iolbar" id="iolAct">${IC.reloj}<span>${S.iolHora ? 'Precios de IOL: ' + S.iolHora + ' · ' + hace(S.iolTs) : 'Precios de IOL sin actualizar'}</span><b class="iolgo">${iolActiva() ? 'Actualizar' : 'Actualizar con IOL'}</b></button>` : AV.strip;
-  v.innerHTML = `${tickerReal()}<section class="hero inv invh ${AV.chip ? 'conaviso' : ''}"><div class="hero-top"><span class="ht-l">Tenencia total</span><span class="hero-tools">${AV.chip}${ojo()}</span></div><span class="hero-amt">${money(c.invertido)}</span>
-    <div class="ip-res"><span>Resultado de lo invertido <b class="${res >= 0 ? 'up' : 'dn'}">${res >= 0 ? '+' : ''}${money(res)} (${pct(cost ? res / cost : 0, 1, true)})</b></span><small>Valor de hoy menos lo que pagaste. No cuenta los aportes.</small></div></section>
-  <div class="invsheet">
-  ${barra}
-  ${porCat.length ? card(`<div class="ch"><h2>Balance de inversiones</h2></div><div class="bal">
-    <div class="bal-h"><span></span><small>Invertido</small><small>Hoy</small></div>
-    ${porCat.map(([k, vv, cc]) => `<div class="bal-r"><span><b>${CAT_N[k]}</b>${resTxt(vv - cc, cc)}</span><span>${money(cc)}</span><b>${money(vv)}</b></div>`).join('')}
-    <div class="bal-r tot"><span><b>Total</b>${resTxt(val - cost, cost)}</span><span>${money(cost)}</span><b>${money(val)}</b></div></div>
-    <p class="muted small bal-n">En pesos, con dólares al ${(CASAS.find(z => z[0] === refDolar()) || [, 'MEP'])[1]} del día. Lo no invertido de cada plataforma va aparte.</p>`) : ''}
-  ${S.posiciones.length > 3 ? `<label class="ibus"><input id="invBus" type="search" autocomplete="off" placeholder="Buscar por ticker (ej.: BCAHA, GGAL, USDT)"></label><p class="muted small" id="invBusNo" hidden>Ningún activo coincide con esa búsqueda.</p>` : ''}
-  ${c.invPlat.map(plataforma).join('')}
-  <button type="button" class="btn addbig" id="ipAdd">${IC.plus} Agregar plataforma</button>
-  </div>`;
-  UI.flash = false; enlazarTicker();
-  $$('details[data-ab]', v).forEach(d => d.addEventListener('toggle', () => { if ($('#invBus', v)?.value.trim()) return; d.open ? UI.abiertos.add(d.dataset.ab) : UI.abiertos.delete(d.dataset.ab); }));
-  $('#iolAct')?.addEventListener('click', () => fActualizarIOL(false)); $('#ipAdd').addEventListener('click', fAgregarPlataforma);
-  $$('[data-desv]', v).forEach(b => b.addEventListener('click', () => fDesvincular(b.dataset.desv)));
-  $$('[data-cdisp]', v).forEach(b => b.addEventListener('click', () => fCorregirDisponible(b.dataset.cdisp)));
-  $('#invBus', v)?.addEventListener('input', (e) => { const q = sinTilde(e.target.value).trim().split(/\s+/).filter(Boolean); let n = 0;
-    $$('.ipl', v).forEach(cd => { let k = 0; $$('.icat', cd).forEach(g => { let kg = 0; $$('.ipos', g).forEach(r => { const ok = q.every(w => (r.dataset.k || '').includes(w)); r.hidden = !ok; if (ok) kg++; }); g.hidden = q.length > 0 && kg === 0; if (q.length) g.open = kg > 0; else g.open = UI.abiertos.has(g.dataset.ab); k += kg; });
-      cd.hidden = q.length > 0 && k === 0; cd.open = q.length ? k > 0 : UI.abiertos.has(cd.dataset.ab); n += k; });
-    $('#invBusNo', v).hidden = !q.length || n > 0; });
-}
 
 /* ---------- actualización automática al abrir y al volver a la app ---------- */
 function refrescarFuentes() { if (!S) return; acumularRendimientos(); actualizarDolar(); radarPublico(); actualizarFondos(); actualizarCripto(); if (S.bxConn && S.bxConn.guardada && Date.now() - (S.bxConn.ultima || 0) > 15 * 60e3) bxActualizar(true); }
@@ -2635,7 +2793,8 @@ function render() {
   if (S.modo === 'propio' && r === 'oportunidades') { vOportPropio(v); return; }
   if (S.modo === 'propio' && r === 'inversiones') { vInversionesPropio(v, c); return; }
   if (r === 'bingx-demo') { location.hash = 'inversiones'; return; }
-  if (S.modo === 'propio' && ['analisis-cartera', 'cartera-rendimiento'].includes(r) && !(S.historia || []).length) { v.innerHTML = card(`<div class="estvac">${IC.analisis}<span><b>El análisis de tu cartera se arma con el tiempo</b><small>La app guarda una foto de tu cartera cada mes. Con la primera foto vas a ver acá la evolución y el rendimiento. Mientras tanto podés ver cómo está repartida.</small></span><a class="btn sm" href="#cartera-diversificacion">Ver diversificación</a></div>`); return; }
+  if (S.modo === 'propio' && ['analisis-cartera', 'cartera-rendimiento'].includes(r)) { if (r === 'cartera-rendimiento') { UI.ac = UI.ac || {}; UI.ac.s = 'evolucion'; } vCarteraPropio(v, c); return; }
+  if (false) { v.innerHTML = card(`<div class="estvac">${IC.analisis}<span><b>El análisis de tu cartera se arma con el tiempo</b><small>La app guarda una foto de tu cartera cada mes. Con la primera foto vas a ver acá la evolución y el rendimiento. Mientras tanto podés ver cómo está repartida.</small></span><a class="btn sm" href="#cartera-diversificacion">Ver diversificación</a></div>`); return; }
   if (S.modo === 'propio' && r === 'inicio') { enSetup() ? vBienvenida(v) : vInicioPropio(v, c); return; }
   if (V[r]) V[r](); else if (r.startsWith('entidad-')) vEntidad(v, r.slice(8)); else if (r.startsWith('tarjeta-')) vTarjeta(v, r.slice(8));
   else if (r.startsWith('mes-')) vMes(v, r.slice(4)); else if (r.startsWith('gastos-')) vGastosMes(v, r.slice(7)); else if (r.startsWith('clase-')) vClase(v, decodeURIComponent(r.slice(6)), c); else if (r.startsWith('cat-')) vCategoria(v, r.slice(4, -8), r.slice(-7)); else if (r.startsWith('meta-')) vMetaDet(v, r.slice(5), c); else if (r.startsWith('medios-')) vMedios(v, r.slice(7));
