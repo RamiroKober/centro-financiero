@@ -2270,7 +2270,7 @@ function vAprende(v) {
   </div>`;
   const inp = $('#aprQ', v), res = $('#aprRes', v), home = $('#aprHome', v);
   const pintar = () => { const t = sinTilde(inp.value).trim(); UI.aq = inp.value; if (t.length < 2) { res.innerHTML = ''; home.hidden = false; return; } const ws = t.split(/\s+/);
-    const xs = APR.map(x => { const tt = sinTilde(x.t); const s0 = ws.every(w => tt.includes(w)) ? 0 : ws.every(w => aprTexto(x).includes(w)) ? 1 : 9; return [s0, x]; }).filter(z => z[0] < 9).sort((a, b) => a[0] - b[0]).map(z => z[1]);
+    const ini = (txt, w) => (' ' + txt.replace(/[^a-z0-9ñ]+/g, ' ')).includes(' ' + w); const xs = APR.map(x => { const tt = sinTilde(x.t); const s0 = ws.every(w => ini(tt, w)) ? 0 : ws.every(w => ini(aprTexto(x), w)) ? 1 : 9; return [s0, x]; }).filter(z => z[0] < 9).sort((a, b) => a[0] - b[0]).map(z => z[1]);
     home.hidden = true; res.innerHTML = card(`<h2>${xs.length ? xs.length + ' resultado' + (xs.length === 1 ? '' : 's') : 'Sin resultados'}</h2>${xs.length ? `<div class="list">${xs.slice(0, 25).map(x => temaFila(x, `<em class="apr-por">${esc(aprEje(x.e).t)}${x.g ? ' · ' + esc(x.g) : ''}</em>`)).join('')}</div>` : '<p class="muted">Probá con otra palabra, por ejemplo «bono», «inflación» o «dividendos».</p>'}`); };
   inp.addEventListener('input', pintar); if (q) pintar();
 }
