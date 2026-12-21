@@ -183,13 +183,13 @@ const ACC = [['gasto', 'Gasto', IC.gasto], ['ingreso', 'Ingreso', IC.ingreso], [
 const SECC = [['finanzas', 'Finanzas', IC.finanzas], ['analisis', 'Análisis', IC.analisis], ['inicio', 'Inicio', IC.inicio], ['inversiones', 'Inversiones', IC.inversiones], ['oportunidades', 'Radar', IC.oportunidades]];
 const ruta = () => (location.hash || '#inicio').slice(1) || 'inicio';
 /* universo cromático: Finanzas (azul), Inversiones (violeta), Inicio (identidad propia, punto de encuentro) */
-const universoDe = (r) => /^(inversiones|bingx-|plataforma-|activo-|operaciones|aportes|clase-|analisis-cartera|cartera-|oportunidad)/.test(r) ? 'inv'
+const universoDe = (r) => /^(inversiones|bingx-|plataforma-|activo-|operaciones|aportes|clase-|analisis-cartera|cartera-|oportunidad|aprende)/.test(r) ? 'inv'
   : /^(finanzas|entidad-|tarjeta|deudas|prestamos|movimientos|liquido|disponible|analisis-gastos|mes-|medios-|gastos-|cat-|categorias)/.test(r) ? 'fin' : 'home';
 function seccionDe(r) {
   if (/^(entidad-|tarjeta|deudas|prestamos|movimientos|liquido)/.test(r)) return 'finanzas';
   if (/^(plataforma-|activo-|operaciones|aportes|clase-|bingx-)/.test(r)) return 'inversiones';
   if (/^(analisis|mes-|medios-|gastos-|cat-|categorias|cartera-)/.test(r)) return 'analisis';
-  if (r.startsWith('oportunidad')) return 'oportunidades';
+  if (r.startsWith('oportunidad') || r.startsWith('aprende')) return 'oportunidades';
   if (/^(patrimonio|metas|meta-|ajustes|disponible)/.test(r)) return 'inicio';
   return r;
 }
@@ -200,6 +200,8 @@ function volver(r) {
   if (/^(entidad-|tarjetas|deudas|prestamos|movimientos|liquido)/.test(r)) return 'finanzas';
   if (/^(plataforma-|operaciones|aportes|clase-|bingx-)/.test(r)) return 'inversiones';
   if (r.startsWith('oportunidad-')) return 'oportunidades';
+  if (r.startsWith('aprende-t-')) { const x = APR.find(z => z.id === r.slice(10)); return x ? 'aprende-eje-' + x.e : 'aprende'; }
+  if (r.startsWith('aprende-')) return 'aprende';
   if (r.startsWith('meta-')) return 'metas';
   if (/^(patrimonio|metas|ajustes|disponible)$/.test(r)) return 'inicio';
   if (r.startsWith('gastos-')) return mesV(r.slice(7));
@@ -1997,7 +1999,7 @@ function vOportPropio(v, c) {
   const usdP = S.posiciones.filter(p => p.moneda === 'USD' || /d[oó]lar|cedear|cripto/i.test(p.expo || '') || ['CEDEAR', 'Cripto', 'Stablecoin'].includes(p.clase)).reduce((s2, p) => s2 + vArs(p), 0) / tot;
   const porCat = CAT_ORD.map(k => [k, S.posiciones.filter(p => catDe(p) === k).reduce((s2, p) => s2 + vArs(p), 0) / tot]).filter(z => z[1] > 0.005);
   const hayIol = S.plataformas.some(p => p.tipoCat === 'iol' && p.vinc);
-  v.innerHTML = `${card(`<div class="ch"><h2>Indicadores de hoy</h2></div><div class="rd-g">
+  v.innerHTML = `${tabsRadar('radar')}${card(`<div class="ch"><h2>Indicadores de hoy</h2></div><div class="rd-g">
       ${ind('Dólar MEP', d.bolsa ? money(d.bolsa.venta) : '—', 'DolarApi')}${ind('Dólar CCL', d.contadoconliqui ? money(d.contadoconliqui.venta) : '—', 'DolarApi')}
       ${ind('Riesgo país', R.riesgo ? nf0.format(R.riesgo.v) + ' pb' : '—', R.riesgo ? 'al ' + fd(R.riesgo.f) : 'ArgentinaDatos')}
       ${ind('Inflación', R.inflacion ? pc(R.inflacion.v) + ' mensual' : '—', R.inflacion ? [R.inflacion.ia != null ? pc(R.inflacion.ia) + ' en 12 meses' : '', 'dato de ' + new Date(R.inflacion.f + 'T12:00').toLocaleDateString('es-AR', { month: 'long' })].filter(Boolean).join(' · ') : 'ArgentinaDatos')}
@@ -2219,6 +2221,97 @@ function fReclasificar(d = {}) {
   f._redraw = (x) => { const c0 = cuenta(x.cuenta); $('.rc-ref', f).textContent = `Capital inicial de referencia: ${money(ref(c0), c0.moneda)}${c0.capIni == null ? ' (el saldo actual de la cuenta)' : ''}.`; $('.rc-lab', f).textContent = x.modo === 'pct' ? 'Porcentaje (%)' : 'Importe'; };
   f._redraw(Object.fromEntries(new FormData(f)));
 }
+
+
+/* ================= 0.5.0: Aprendé · centro de educación financiera ================= */
+IC.libro = I('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>');
+IC.marca = I('<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>');
+IC.check = I('<path d="M20 6 9 17l-5-5"/>');
+const tabsRadar = (k) => `<div class="tabs2" role="tablist"><a role="tab" href="#oportunidades" aria-selected="${k === 'radar'}">${IC.oportunidades}Radar</a><a role="tab" href="#aprende" aria-selected="${k === 'aprende'}">${IC.libro}Aprendé</a></div>`;
+const aprEst = () => (S.aprEdu && S.aprEdu.est) ? S.aprEdu : (S.aprEdu = { est: {}, guard: {} });
+const aprT = (id) => APR.find(x => x.id === id), aprEje = (k) => APR_EJES.find(x => x.k === k);
+const EST_N = { pend: 'Pendiente', curso: 'En curso', hecho: 'Completado' };
+const estDe = (id) => aprEst().est[id] || 'pend';
+const nivChip = (n) => `<i class="apn n${n}">${APR_NIV[n]}</i>`;
+const estIco = (id) => { const e = estDe(id); return e === 'hecho' ? `<span class="ape ok" title="Completado">${IC.check}</span>` : e === 'curso' ? '<span class="ape cu" title="En curso"></span>' : '<span class="ape" title="Pendiente"></span>'; };
+const aprTexto = (x) => sinTilde([x.t, x.r, x.g || '', ...(x.s || []).flat(), x.ej || ''].join(' ').replace(/<[^>]+>/g, ''));
+function aprSugerencias() {
+  const out = [], add = (id, por) => { if (aprT(id) && !out.some(o => o[0] === id)) out.push([id, por]); };
+  const cl = new Set(S.posiciones.map(p => p.clase));
+  if (cl.has('CEDEAR')) { add('cedears', 'Tenés CEDEARs'); if (S.posiciones.some(p => p.clase === 'CEDEAR' && /^(SPY|QQQ|IBIT|ETHA|EEM|EWZ|DIA|IWM|XL.|GLD|SLV|ARKK|ACWI|VEA|VIG)$/.test(p.ticker))) add('etf', 'Tenés CEDEARs de ETF'); }
+  S.posiciones.filter(p => p.clase === 'FCI').forEach(p => { const k = catDe(p); add('fci', 'Tenés fondos comunes'); if (/money/i.test(p.fciTipo || '') || p.ticker === 'IOLCAMA') add('fcimm', p.ticker + ' es money market'); else if (k === 'mixta') add('fcimix', p.ticker + ' es de renta mixta'); else if (k === 'fija') add('fcirf', p.ticker + ' es de renta fija'); });
+  if (cl.has('Acción')) { add('acciones', 'Tenés acciones'); add('per', 'Para analizar tus acciones'); }
+  if (cl.has('Bono') || cl.has('ON')) { add('tir', 'Tenés bonos u ON'); add('duration', 'Tenés bonos u ON'); if (cl.has('ON')) add('evalon', 'Tenés obligaciones negociables'); }
+  if (cl.has('Stablecoin') || S.plataformas.some(p => p.tipoCat === 'bingx')) add('stablecoins', 'Usás BingX');
+  if (cl.has('Cripto') || S.posiciones.some(p => p.ticker === 'IBIT')) add('bitcoin', 'Tenés exposición a bitcoin');
+  if (S.posiciones.length) add('concentra', 'Para revisar tu cartera');
+  return out.slice(0, 6);
+}
+const temaFila = (x, extra = '') => `<a class="apr-f" href="#aprende-t-${x.id}">${estIco(x.id)}<span class="apr-ft"><b>${esc(x.t)}</b><small>${esc(x.r)}</small>${extra}</span><span class="apr-fr">${nivChip(x.n)}${aprEst().guard[x.id] ? `<span class="apg">${IC.marca}</span>` : ''}</span></a>`;
+function vAprende(v) {
+  const A = aprEst(), tot = APR.length, hechos = APR.filter(x => estDe(x.id) === 'hecho').length, curso = APR.filter(x => estDe(x.id) === 'curso'), guard = APR.filter(x => A.guard[x.id]);
+  const sug = aprSugerencias(), q = UI.aq || '';
+  const ejes = APR_EJES.map(e => { const xs = APR.filter(x => x.e === e.k), h = xs.filter(x => estDe(x.id) === 'hecho').length, ns = [...new Set(xs.map(x => x.n))].sort();
+    return `<a class="apr-eje" href="#aprende-eje-${e.k}" style="--ec:${e.col}"><span class="apr-ei">${IC[e.ic] || IC.info}</span><span class="apr-et"><b>${esc(e.t)}</b><small>${esc(e.d)}</small><span class="apr-em">${xs.length} temas · ${ns.map(n => APR_NIV[n]).join(', ')}</span><span class="apr-bar"><i style="width:${(h / xs.length * 100).toFixed(0)}%"></i></span></span>${IC.flecha}</a>`; }).join('');
+  const dest = ['interes', 'cedears', 'fcimm', 'tir'].map(aprT).filter(Boolean);
+  v.innerHTML = `${tabsRadar('aprende')}
+  <section class="card apr-intro"><b>Aprendé a entender tu plata</b><p>Conceptos, fichas de instrumentos y herramientas de análisis, de lo básico a lo avanzado, con enlaces a fuentes confiables para profundizar.</p><small>Contenido educativo, revisado en ${APR_REV}. No es una recomendación de inversión.</small></section>
+  <label class="ibus apr-bus">${IC.lupa || ''}<input id="aprQ" type="search" autocomplete="off" placeholder="Buscar un concepto o instrumento (ej.: TIR, CEDEAR)" value="${esc(q)}"></label>
+  <div id="aprRes"></div>
+  <div id="aprHome">
+  ${card(`<div class="ch"><h2>Tu progreso</h2><span class="muted small">${hechos} de ${tot}</span></div><div class="apr-prog"><i style="width:${(hechos / tot * 100).toFixed(1)}%"></i></div>
+    <div class="apr-pk"><span><b>${hechos}</b><small>Completados</small></span><span><b>${curso.length}</b><small>En curso</small></span><span><b>${guard.length}</b><small>Guardados</small></span><span><b>${tot - hechos - curso.length}</b><small>Pendientes</small></span></div>
+    ${curso.length ? `<p class="apr-sub">Seguí con</p><div class="list">${curso.slice(0, 3).map(x => temaFila(x)).join('')}</div>` : ''}
+    ${guard.length ? `<details class="sl-ins"><summary>Guardados para después (${guard.length}) ${IC.flecha}</summary><div class="list">${guard.map(x => temaFila(x)).join('')}</div></details>` : ''}`)}
+  ${sug.length ? card(`<h2>Para tu cartera</h2><p class="muted small" style="margin:2px 0 8px">Sugerencias educativas según lo que tenés cargado en Neto. No son recomendaciones de compra o venta.</p><div class="list">${sug.map(([id, por]) => temaFila(aprT(id), `<em class="apr-por">${esc(por)}</em>`)).join('')}</div>`) : ''}
+  <h2 class="gh2">Ejes temáticos</h2><div class="apr-ejes">${ejes}</div>
+  ${card(`<h2>Para empezar</h2><div class="list">${dest.map(x => temaFila(x)).join('')}</div>`)}
+  <a class="card apr-fu" href="#aprende-fuentes"><span class="apr-ei" style="--ec:#5E6B85">${IC.libro}</span><span><b>Fuentes para profundizar</b><small>${Object.keys(APR_FUENTES).length} sitios verificados: organismos oficiales, datos y divulgadores.</small></span>${IC.flecha}</a>
+  </div>`;
+  const inp = $('#aprQ', v), res = $('#aprRes', v), home = $('#aprHome', v);
+  const pintar = () => { const t = sinTilde(inp.value).trim(); UI.aq = inp.value; if (t.length < 2) { res.innerHTML = ''; home.hidden = false; return; } const ws = t.split(/\s+/);
+    const xs = APR.map(x => { const tt = sinTilde(x.t); const s0 = ws.every(w => tt.includes(w)) ? 0 : ws.every(w => aprTexto(x).includes(w)) ? 1 : 9; return [s0, x]; }).filter(z => z[0] < 9).sort((a, b) => a[0] - b[0]).map(z => z[1]);
+    home.hidden = true; res.innerHTML = card(`<h2>${xs.length ? xs.length + ' resultado' + (xs.length === 1 ? '' : 's') : 'Sin resultados'}</h2>${xs.length ? `<div class="list">${xs.slice(0, 25).map(x => temaFila(x, `<em class="apr-por">${esc(aprEje(x.e).t)}${x.g ? ' · ' + esc(x.g) : ''}</em>`)).join('')}</div>` : '<p class="muted">Probá con otra palabra, por ejemplo «bono», «inflación» o «dividendos».</p>'}`); };
+  inp.addEventListener('input', pintar); if (q) pintar();
+}
+function vAprendeEje(v, k) {
+  const e = aprEje(k); if (!e) return nf(v); const xs = APR.filter(x => x.e === k), h = xs.filter(x => estDe(x.id) === 'hecho').length, f = UI.anv || 0;
+  const vis = xs.filter(x => !f || x.n === f), grupos = [...new Set(vis.map(x => x.g || ''))];
+  v.innerHTML = `${tabsRadar('aprende')}
+  <section class="card apr-eh" style="--ec:${e.col}"><span class="apr-ei">${IC[e.ic] || IC.info}</span><span><b>${esc(e.t)}</b><small>${esc(e.d)}</small><span class="apr-em">${h} de ${xs.length} completados</span><span class="apr-bar"><i style="width:${(h / xs.length * 100).toFixed(0)}%"></i></span></span></section>
+  <div class="crit apr-niv">${[[0, 'Todos'], [1, 'Inicial'], [2, 'Intermedio'], [3, 'Avanzado']].map(([n, t]) => `<button type="button" data-anv="${n}" aria-pressed="${f === n}">${t}</button>`).join('')}</div>
+  ${grupos.map(g => { const gx = vis.filter(x => (x.g || '') === g); return g ? `<details class="card apr-g" ${UI['ag' + g] === false ? '' : 'open'} data-ag="${esc(g)}"><summary><b>${esc(g)}</b><small>${gx.length}</small><span class="chev">${IC.flecha}</span></summary><div class="list">${gx.map(x => temaFila(x)).join('')}</div></details>` : card(`<div class="list">${gx.map(x => temaFila(x)).join('')}</div>`); }).join('') || card('<p class="muted">No hay temas de ese nivel en este eje.</p>')}`;
+  $$('[data-anv]', v).forEach(b => b.addEventListener('click', () => { UI.anv = +b.dataset.anv; render(); }));
+  $$('[data-ag]', v).forEach(d => d.addEventListener('toggle', () => { UI['ag' + d.dataset.ag] = d.open; }));
+}
+const fuenteCard = (k) => { const f = APR_FUENTES[k]; if (!f) return ''; return `<a class="apr-src" href="${esc(f.u)}" target="_blank" rel="noopener noreferrer" data-ext><span class="apr-st"><b>${esc(f.n)}</b><small>${esc(f.d)}</small><span class="apr-sm"><i>${esc(f.org)}</i><i>${esc(f.info)}</i><i>Nivel: ${esc(f.niv)}</i></span></span><span class="apr-sx">${IC.flecha}</span></a>`; };
+function vAprendeTema(v, id) {
+  const x = aprT(id); if (!x) return nf(v); const e = aprEje(x.e), A = aprEst(), es = estDe(id);
+  if (es === 'pend' && !UI.aprVisto?.[id]) { (UI.aprVisto = UI.aprVisto || {})[id] = 1; }
+  const her = APR.filter(z => z.e === x.e), i = her.indexOf(x), ant = her[i - 1], sig = her[i + 1];
+  const mias = (x.rel || []).length ? S.posiciones.filter(p => x.rel.includes(p.clase)) : [];
+  const SOLO = { fcimm: (p) => /money/i.test(p.fciTipo || '') || p.ticker === 'IOLCAMA', fcimix: (p) => catDe(p) === 'mixta', fcirf: (p) => catDe(p) === 'fija' && !/money/i.test(p.fciTipo || '') && p.ticker !== 'IOLCAMA', fcirv: (p) => catDe(p) === 'variable' };
+  const mias2 = SOLO[id] ? mias.filter(SOLO[id]) : mias;
+  v.innerHTML = `${tabsRadar('aprende')}
+  <section class="card apr-th" style="--ec:${e.col}"><div class="apr-tm"><a href="#aprende-eje-${e.k}" class="apr-ejl">${esc(e.t)}${x.g ? ' · ' + esc(x.g) : ''}</a>${nivChip(x.n)}<i class="apt">${esc(x.tipo)}</i></div><h2>${esc(x.t)}</h2>
+    <div class="apr-res"><small>En pocas palabras</small><p>${x.r}</p></div>
+    <div class="apr-est"><div class="seg2" role="group">${['pend', 'curso', 'hecho'].map(k => `<button type="button" data-est="${k}" aria-pressed="${es === k}">${EST_N[k]}</button>`).join('')}</div><button type="button" class="btn xs apr-gd ${A.guard[id] ? 'on2' : ''}" id="aprG">${IC.marca}${A.guard[id] ? 'Guardado' : 'Guardar'}</button></div></section>
+  ${mias2.length ? `<div class="nstrip ok apr-mia">${IC.info}<span>En tu cartera: ${mias2.map(p => `<a href="#activo-${p.id}">${esc(p.ticker && p.ticker !== 'FCI' ? p.ticker : p.nombre)}</a>`).join(', ')}. Esto es material educativo, no una recomendación sobre esas posiciones.</span></div>` : ''}
+  ${card(`${x.s.map(([h, t], j) => `<details class="apr-s" ${j < 2 ? 'open' : ''}><summary><b>${esc(h)}</b><span class="chev">${IC.flecha}</span></summary><p>${t}</p></details>`).join('')}`)}
+  ${x.ej ? `<section class="card apr-ej"><small>Ejemplo</small><p>${x.ej}</p><span class="muted small">Números ilustrativos, no son datos actuales de mercado.</span></section>` : ''}
+  ${x.av ? `<div class="nstrip w apr-av">${IC.info}<span>${x.av}</span></div>` : ''}
+  ${(x.f || []).length ? card(`<h2>Para profundizar</h2><div class="apr-srcs">${x.f.map(fuenteCard).join('')}</div><p class="muted small">Los enlaces abren sitios externos a Neto. Los divulgadores son recursos educativos: contrastá lo que dicen con fuentes oficiales.</p>`) : ''}
+  <p class="muted small apr-rev">${x.tipo === 'Concepto' ? 'Definición general' : x.tipo === 'Mercado' ? 'Contexto de mercado: las condiciones cambian, verificá los datos del día' : x.tipo} · revisado en ${APR_REV}. Aprender un concepto no reemplaza evaluar los riesgos de cada inversión.</p>
+  <div class="sl-pie">${ant ? `<a class="btn sm" href="#aprende-t-${ant.id}">‹ ${esc(ant.t.length > 18 ? ant.t.slice(0, 17) + '…' : ant.t)}</a>` : '<span></span>'}${sig ? `<a class="btn sm" href="#aprende-t-${sig.id}">${esc(sig.t.length > 18 ? sig.t.slice(0, 17) + '…' : sig.t)} ›</a>` : '<span></span>'}</div>`;
+  $$('[data-est]', v).forEach(b => b.addEventListener('click', () => { const k = b.dataset.est; if (k === 'pend') delete aprEst().est[id]; else aprEst().est[id] = k; guardar(); render(); if (k === 'hecho') toast('¡Tema completado!'); }));
+  $('#aprG', v).addEventListener('click', () => { const g = aprEst().guard; if (g[id]) delete g[id]; else g[id] = 1; guardar(); render(); });
+}
+function vAprendeFuentes(v) {
+  const G = [['Oficial', 'Organismos oficiales y mercado', 'Para normativa, documentación de instrumentos y datos. Priorizalas ante cualquier duda.'], ['Datos abiertos', 'Datos', ''], ['Emisor', 'Documentación de emisores y administradores', 'Lo que publica quien emite o administra el instrumento.'], ['Internacional', 'Fuentes internacionales', 'La mayoría en inglés.'], ['Divulgación', 'Educación y divulgación', 'Divulgadores y academias: útiles para aprender, pero no son autoridades incuestionables. Pueden tener opiniones, cursos pagos o conflictos de interés; contrastá con fuentes oficiales.']];
+  v.innerHTML = `${tabsRadar('aprende')}${G.map(([org, t, d]) => { const ks = Object.keys(APR_FUENTES).filter(k => APR_FUENTES[k].org === org); return ks.length ? card(`<h2>${t}</h2>${d ? `<p class="muted small" style="margin:2px 0 8px">${d}</p>` : ''}<div class="apr-srcs">${ks.map(fuenteCard).join('')}</div>`) : ''; }).join('')}
+  <p class="muted small apr-rev">Enlaces verificados en ${APR_REV}. Si alguno deja de funcionar, avisanos para actualizarlo.</p>`;
+}
+document.addEventListener('click', (e) => { const a = e.target.closest('a[data-ext]'); if (!a) return; if (window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) { e.preventDefault(); location.href = a.href; } });
 
 /* ================= VERSIÓN REAL: fuentes de datos y conexión con IOL ================= */
 const http = async (url, opt = {}) => { const r = await fetch(url, opt); let j = null; try { j = await r.json(); } catch (_) {} return { ok: r.ok, status: r.status, j }; };
@@ -2777,7 +2870,7 @@ function render() {
   const T = { configurar: 'Configuración inicial', inicio: 'Inicio', patrimonio: 'Patrimonio total', finanzas: 'Finanzas', movimientos: 'Movimientos', prestamos: 'Préstamos', tarjetas: 'Tarjetas de crédito', deudas: 'Compromisos a pagar', inversiones: 'Inversiones', operaciones: 'Historial de operaciones', 'analisis-gastos': 'Análisis', 'analisis-cartera': 'Análisis', metas: 'Metas', oportunidades: 'Radar' };
   let t = T[r];
   if (r.startsWith('entidad-')) t = S.entidades.find(e => e.id === r.slice(8))?.nombre; if (r.startsWith('tarjeta-')) { const x = tarjeta(r.slice(8)); t = x ? x.nombre : ''; }
-  if (r.startsWith('plataforma-')) t = plat(r.slice(11))?.nombre; if (r.startsWith('activo-')) t = pos(r.slice(7))?.ticker; if (r.startsWith('oportunidad-')) t = 'Recomendación';
+  if (r.startsWith('plataforma-')) t = plat(r.slice(11))?.nombre; if (r.startsWith('activo-')) t = pos(r.slice(7))?.ticker; if (r.startsWith('oportunidad-')) t = 'Recomendación'; if (r === 'aprende' || r.startsWith('aprende-t-')) t = 'Aprendé'; if (r.startsWith('aprende-eje-')) t = APR_EJES.find(z => z.k === r.slice(12))?.t || 'Aprendé'; if (r === 'aprende-fuentes') t = 'Fuentes';
   if (r.startsWith('mes-')) t = 'Gastos de ' + mesLargo(r.slice(4)); if (r.startsWith('medios-')) t = 'Medios de pago'; if (r === 'ajustes') t = 'Ajustes';
   if (r.startsWith('gastos-')) t = 'Movimientos de ' + mesLargo(r.slice(7)); if (r.startsWith('cat-')) t = cat(r.slice(4, -8)).corto; if (r.startsWith('meta-')) t = S.metas.find(m => m.id === r.slice(5))?.nombre || 'Meta'; if (r.startsWith('clase-')) t = decodeURIComponent(r.slice(6));
   t = { categorias: 'Categorías', disponible: 'Disponible del mes', liquido: 'Dinero disponible', aportes: 'Aportes y retiros', 'cartera-rendimiento': 'Rendimiento', 'cartera-diversificacion': 'Diversificación', 'bingx-demo': 'BingX · simulación' }[r] || t;
@@ -2791,6 +2884,7 @@ function render() {
   const V = { inicio: () => vInicio(v, c), patrimonio: () => vPatrimonio(v, c), finanzas: () => vFinanzas(v, c), tarjetas: () => vTarjetas(v), deudas: () => vDeudas(v, c), prestamos: () => vPrestamos(v, c), movimientos: () => vMovimientos(v),
     configurar: () => vConfigurar(v, c), inversiones: () => vInversiones(v, c), operaciones: () => vOperaciones(v), 'analisis-gastos': () => vGastos(v, c), 'analisis-cartera': () => vCartera(v, c), metas: () => vMetas(v, c), oportunidades: () => vOportunidades(v, c), ajustes: () => vAjustes(v), categorias: () => vCategorias(v, c), disponible: () => vDisponible(v, c), liquido: () => vLiquido(v, c), aportes: () => vAportes(v, c), 'cartera-rendimiento': () => vCarteraRend(v, c), 'cartera-diversificacion': () => vCarteraDiv(v, c) };
   if (S.modo === 'propio' && r === 'oportunidades') { vOportPropio(v); return; }
+  if (r === 'aprende') { vAprende(v); return; } if (r.startsWith('aprende-eje-')) { vAprendeEje(v, r.slice(12)); return; } if (r.startsWith('aprende-t-')) { vAprendeTema(v, r.slice(10)); return; } if (r === 'aprende-fuentes') { vAprendeFuentes(v); return; }
   if (S.modo === 'propio' && r === 'inversiones') { vInversionesPropio(v, c); return; }
   if (r === 'bingx-demo') { location.hash = 'inversiones'; return; }
   if (S.modo === 'propio' && ['analisis-cartera', 'cartera-rendimiento'].includes(r)) { if (r === 'cartera-rendimiento') { UI.ac = UI.ac || {}; UI.ac.s = 'evolucion'; } vCarteraPropio(v, c); return; }
