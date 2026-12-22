@@ -127,6 +127,18 @@ label.chk{display:flex;gap:8px;align-items:center;flex-direction:row}
 @media (prefers-color-scheme:light){:root:not([data-theme=dark]) .sig.logo.som img{filter:drop-shadow(0 0 .8px rgba(0,0,0,.35))}}
 .dolc summary>.sig.mon{width:30px;height:30px;flex:none}
 .row>.sig.mon{width:30px;height:30px;flex:none;margin-right:2px}
+/* 0.4.5 */
+.sig.logo.lleno{background:none!important;box-shadow:none!important;overflow:hidden}.sig.logo.lleno img{width:100%!important;height:100%!important;object-fit:cover}
+.sig.logo.mon.dual{position:relative;overflow:visible}.sig.logo.mon.dual img{position:absolute;width:72%!important;height:72%!important}.sig.logo.mon.dual img:first-child{left:0;top:0}.sig.logo.mon.dual img:last-child{right:0;bottom:0;border-radius:50%;box-shadow:0 0 0 2px var(--card)}
+/* 0.4.5 filas de movimientos parejas */
+.row.mv{grid-template-columns:40px minmax(0,1fr) auto!important;column-gap:12px}
+.row.mv .rt{min-width:0!important}
+.row.mv .rt b{overflow-wrap:normal!important;word-break:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.row.mv .rv{max-width:none!important;min-width:0;white-space:nowrap!important;align-self:start;padding-top:1px}
+.row.mv .rv small{display:block;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mvnota{display:flex!important;gap:5px;align-items:center;margin-top:3px;color:var(--ink2);font-style:italic;font-size:12px;min-width:0}
+.mvnota .ic{width:12px;height:12px;flex:none}.mvnota span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mvmedio{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style>
 <style>
 /* VOICE: app fintech de uso diario: liviana, directa, sin adornos.
