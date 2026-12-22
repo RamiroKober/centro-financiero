@@ -262,7 +262,7 @@ const fila = (href, ico, titulo, sub, valor, vsub, cls = '') => `<a class="row $
 const badge = (sig, col, cls = '') => `<span class="sig ${cls}" style="background:${col}">${esc(sig)}</span>`;
 /* identidad por entidad: logo (recortado de la referencia del usuario) o color propio */
 const LOGOS = [[/cuenta ?dni/, 'cuentadni'], [/bna ?(\+|plus)/, 'bnaplus'], [/santander/, 'santander'], [/mercado ?pago/, 'mercadopago'], [/galicia/, 'galicia'], [/naci[oó]n|\bbna\b/, 'nacion'], [/provincia/, 'provincia'], [/macro/, 'macro'], [/bbva|franc[eé]s/, 'bbva'], [/supervielle/, 'supervielle'], [/icbc/, 'icbc'], [/hipotecario/, 'hipotecario'], [/naranja/, 'naranjax'], [/ual[aá]/, 'uala'], [/brubank/, 'brubank'], [/personal ?pay/, 'personalpay'], [/\bmodo\b/, 'modo'], [/balanz/, 'balanz'], [/\biol\b|invertir ?online/, 'iol'], [/\bppi\b|portfolio personal/, 'ppi'], [/cocos/, 'cocos'], [/bull ?market/, 'bullmarket'], [/bingx/, 'bingx'], [/binance/, 'binance'], [/nexo/, 'nexo'], [/lemon/, 'lemon'], [/buenbit/, 'buenbit'], [/bitso/, 'bitso']];
-const LOGO_LLENO = new Set(['balanz', 'bingx', 'bullmarket', 'lemon']), FONDO_LLENO = { balanz: '#1B2B5F', bingx: '#3055FD', bullmarket: '#1F315D', lemon: '#292D30' };
+const LOGO_LLENO = new Set(['balanz']), FONDO_LLENO = { balanz: '#1B2E5A', bingx: '#3055FD', bullmarket: '#1F315D', lemon: '#292D30' };
 const COL_MARCA = { santander: '#EC0000', mercadopago: '#00A3E0', galicia: '#F26E21', nacion: '#1B4F8F', provincia: '#00A65A', macro: '#1C3D6E', bbva: '#004481', supervielle: '#C4122F', icbc: '#C4122F', hipotecario: '#0079C1', naranjax: '#FE5000', uala: '#5B5BF0', brubank: '#6B3FD4', personalpay: '#6D3EC8', modo: '#7BC043', cuentadni: '#3DA845', bnaplus: '#2E9CCA', balanz: '#1D3F8F', iol: '#6A2BD9', ppi: '#0A3D91', cocos: '#1E6FD9', bullmarket: '#13294B', bingx: '#2F6BFF', binance: '#F0B90B', nexo: '#1A4199', lemon: '#00F068', buenbit: '#5A4FCF', bitso: '#1E9E6A' };
 const PAL_FIN = ['#2E7DD7', '#7A5AF0', '#D9822B', '#C2417A', '#2A9D8F', '#8D6E63', '#5C6BC0'], PAL_INV = ['#9B4DCA', '#C2417A', '#2A9D8F', '#D9822B', '#5C6BC0'];
 const logoKey = (n) => { const t = String(n || '').toLowerCase(); const m = LOGOS.find(([re]) => re.test(t)); return m ? m[1] : null; };
@@ -335,7 +335,8 @@ function vPatrimonio(v, c) {
 function vFinanzas(v, c) {
   const ents = S.entidades.map(e => { const cs = e.cuentas.map(cuenta); const mons = [...new Set(cs.map(x => x.moneda))];
     const txt = mons.length === 1 ? money(cs.reduce((s, x) => s + x.saldo, 0), mons[0]) : cs.map(x => money(x.saldo, x.moneda)).join(' + ');
-    return `<a class="ent" href="#entidad-${e.id}">${entBadge(e)}<span><b>${esc(e.nombre)}</b><span class="amt">${txt}</span></span></a>`; }).join('');
+    const rc = e.cuentas.map(cuenta).find(x => x && x.rinde);
+    return `<a class="ent" href="#entidad-${e.id}">${entBadge(e)}<span><b>${esc(e.nombre)}</b><span class="amt">${txt}</span>${rc ? `<small class="ent-rd">${IC.flecha}${rindeTxt(rc)}</small>` : ''}</span></a>`; }).join('');
   const al = alertas(c).filter(a => a.uni === 'fin'), AV = avisosUI(al, 'fin');
   const rec = S.movs.filter(m => !['compra', 'venta'].includes(m.tipo)).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 3);
   v.innerHTML = `<section class="hero fin ${AV.chip ? 'conaviso' : ''}"><div class="hero-top"><span>Dinero disponible</span><span class="hero-tools">${AV.chip}${ojo()}</span></div><a class="hero-main" href="#liquido" aria-label="Ver composición del dinero disponible"><span class="hero-amt">${money(c.liquido)}</span>${IC.flecha}</a>
@@ -356,8 +357,12 @@ function vEntidad(v, id) {
   const ms = S.movs.filter(m => ids.has(m.cuenta) || ids.has(m.destino)).sort((a, b) => b.fecha.localeCompare(a.fecha));
   v.innerHTML = `<section class="hero fin sm"><div class="hero-top"><span>${entBadge(e, 'xs')} ${esc(e.tipo)}</span></div><div class="hero-amt">${cs.map(x => money(x.saldo, x.moneda)).join(' <small>+</small> ')}</div></section>
   ${card(`<h2>${cs.length > 1 ? 'Cuentas' : 'Cuenta'}</h2><div class="list">${cs.map(x => `<div class="row"><span class="rt"><b>${esc(x.nombre)}</b><small>${esc(x.detalle)}</small></span><span class="rv"><b>${money(x.saldo, x.moneda)}</b>${x.moneda !== 'ARS' ? `<small>≈ ${money(toArs(x.saldo, x.moneda))}</small>` : ''}</span><button class="btn sm" type="button" data-acc="transferencia" data-cuenta="${x.id}">Transferir</button></div>`).join('')}</div>`)}
+  ${cs.filter(x => x.moneda === 'ARS').map(x => { const c0 = cuenta(x.id); if (c0.rinde) { const g = ganadoMes(c0), t = RINDE_TNA[c0.rinde.fondo];
+      return card(`<div class="ch"><h2>Rendimiento</h2><button type="button" class="link" data-rinde="${x.id}">Ajustes</button></div><div class="rd-k"><div><small>Tasa estimada</small><b>${t ? pct(t.tna, 1) + ' TNA' : '—'}</b></div><div><small>Ganado este mes</small><b class="pos">${plata2(g)}</b></div></div><p class="muted small" style="margin:8px 0 0">Sigue la cuotaparte de ${esc(c0.rinde.fondo)} (al ${fFecha(c0.rinde.fecha)}). Cada vez que se publica una nueva, Neto suma lo que rindió tu saldo y lo registra como ingreso «Rendimiento». La tasa es la del último día publicado: cambia a diario y no está garantizada.</p>`); }
+    return FONDO_BILLETERA[logoKey(e.nombre)] || /billetera/i.test(e.tipo || '') ? `<button type="button" class="nstrip rc-strip" data-rinde="${x.id}">${IC.info}<span>¿El saldo de ${esc(e.nombre)} rinde en un fondo money market? Activá el rendimiento diario.</span><b class="iolgo">Activar</b></button>` : ''; }).join('')}
   <div class="quick"><button class="chipb" type="button" data-acc="gasto" data-cuenta="${cs[0].id}">${IC.gasto}Gasto</button><button class="chipb" type="button" data-acc="ingreso" data-cuenta="${cs[0].id}">${IC.ingreso}Ingreso</button></div>
   ${card(`<div class="ch"><h2>Movimientos</h2><span class="muted small">${ms.length}</span></div><div class="list">${ms.slice(0, 3).map(movFila).join('') || '<p class="muted">Sin movimientos.</p>'}</div>${ms.length ? verTodos('movimientos?ent=' + e.id) : ''}`)}`;
+  $$('[data-rinde]', v).forEach(b => b.addEventListener('click', () => fRindeCuenta(b.dataset.rinde)));
 }
 function vTarjetas(v) {
   v.innerHTML = `<div class="quick"><button class="chipb" type="button" data-acc="pagotarjeta">${IC.tarjeta}Pagar tarjeta</button><button class="chipb" type="button" data-acc="nuevatarjeta">${IC.plus}Agregar tarjeta</button></div>
@@ -410,12 +415,15 @@ function vActivo(v, id) {
     <h3>Compra</h3>${fci ? '' : dato('Unidades', nfq.format(p.cant)) + dato('Precio promedio de compra', money(ppc, p.moneda))}${dato('Capital invertido', money(p.costo, p.moneda))}${p.fechaCompra ? dato('Fecha de compra', fd(String(p.fechaCompra).slice(0, 10))) : ''}
     <h3>Hoy</h3>${fci ? '' : dato('Precio actual', money(p.precio, p.moneda))}${dato('Valor actual', money(val, p.moneda))}${dato('Ganancia o pérdida', money(r, p.moneda, true), r >= 0 ? 'pos' : 'neg')}${dato('Rendimiento', pct(p.costo ? r / p.costo : 0, 2, true), r >= 0 ? 'pos' : 'neg')}${dato('Precio', fuente)}
   </div>`)}
+  ${fci && fciSinVinculo(p) ? `<div class="nstrip w fv-strip">${IC.info}<span>Este fondo <b>no se actualiza solo</b>: no está vinculado a su cuotaparte. Vinculalo una vez y desde ahí suma lo que rinde cada día.</span></div><div class="quick"><button class="chipb on2" type="button" id="aVin">${IC.reloj}Vincular con su cuotaparte</button></div>` : ''}
+  ${fci && p.fondo && p.origen !== 'IOL' ? `<p class="muted small fv-nota">Cuotaparte ${money(p.precio, p.moneda)} al ${esc(p.precioHora || '')} · ${esc(p.fondo)} · CAFCI vía ArgentinaDatos. Se publica con uno o dos días hábiles de demora.${p.fondoAuto ? ' Vinculado automáticamente por su código: si no coincide con tu plataforma, tocá «Vincular de nuevo».' : ''} <button type="button" class="link" id="aVin">Vincular de nuevo</button></p>` : ''}
   <div class="quick">${!fci && !deIol ? `<button class="chipb" type="button" id="aPr">${IC.reloj}Precio de hoy</button>` : ''}${!deIol ? `<button class="chipb" type="button" id="aEd">${IC.editar || IC.plus}Corregir compra</button>` : ''}<button class="chipb" type="button" id="aCat">${IC.info}Clasificación</button></div>
   ${!deIol ? `<div class="quick"><button class="chipb" type="button" data-acc="inversion" data-plat="${p.plat}" data-pos="${p.id}" data-op="compra">${IC.invertir}Comprar más</button><button class="chipb" type="button" data-acc="inversion" data-plat="${p.plat}" data-pos="${p.id}" data-op="venta">${IC.transferir}Vender o rescatar</button></div>` : '<p class="muted small" style="padding:0 4px">Las compras, ventas y precios de este activo vienen de IOL al actualizar.</p>'}
   ${card(`<h2>Historial de operaciones</h2><div class="list">${ms.map(movFila).join('') || '<p class="muted">Sin operaciones registradas.</p>'}</div>`)}`;
   $('#aPr', v)?.addEventListener('click', () => fPrecioManual(p.id));
   $('#aEd', v)?.addEventListener('click', () => fEditarCompra(p.id));
   $('#aCat', v).addEventListener('click', () => fClasificar(p.id));
+  $('#aVin', v)?.addEventListener('click', () => fVincularFondo(p.id));
 }
 function fEditarCompra(id) {
   const x = pos(id); if (!x) return; const fci = x.clase === 'FCI', ppc = x.cant ? x.costo / x.cant : 0, coma = (n) => String(Math.round(n * 1e4) / 1e4).replace('.', ',');
@@ -739,6 +747,7 @@ function fInversion(d) {
       <label class="pact" hidden>Precio actual por unidad <span class="opc">(lo que vale hoy en tu plataforma)</span><input name="pact" inputmode="decimal" placeholder="Si lo dejás vacío, se usa el de compra"></label>
       <label>Comisión (opcional)<input name="comision" inputmode="decimal" placeholder="0"></label><label class="fondeo">Con qué dinero<select name="fondeo"></select></label>${fechaCampo()}`,
     validar: (x) => { const e = [], cant = num(x.cant), pr = num(x.precio), p = pos(x.pos);
+      if (x.pos === '_nuevo' && x.clase === 'FCI') e.push({ t: 'Los fondos comunes se cargan con «Agregar un fondo» (en Inversiones → Más), así quedan vinculados a su cuotaparte y se actualizan solos.' });
       if (x.pos === '_nuevo' && !x.nuevo.trim()) e.push({ t: 'Indicá el ticker del activo nuevo.' }); if (x.pos === '_nuevo' && x.nuevo.trim() && !tkInfo(x.nuevo)) e.push({ t: `“${x.nuevo.trim().toUpperCase()}” no está en la lista de tickers de la app. Revisalo antes de confirmar.`, aviso: true }); if (x.fondeo === '_ini' && x.op !== 'venta' && !(num(x.pact) > 0)) e.push({ t: 'Sin precio actual, el valor de hoy va a ser igual al de compra. Cargalo si lo sabés.', aviso: true }); if (!(cant > 0)) e.push({ t: 'Ingresá una cantidad mayor a cero.' }); if (!(pr > 0)) e.push({ t: 'Ingresá el precio por unidad.' });
       if (x.op === 'venta' && p && cant > p.cant + 1e-9) e.push({ t: 'Supera la tenencia (' + nfq.format(p.cant) + ').' });
       if (x.op === 'compra' && cant > 0 && pr > 0 && x.fondeo !== '_ini') { const src = cuenta(x.fondeo), tot = cant * pr + (num(x.comision) || 0); if (src && tot > src.saldo + 1e-9) e.push({ t: 'Supera el disponible de ' + nombreDe(src.id) + '. Elegí aportar desde una cuenta.', aviso: true }); }
@@ -2100,7 +2109,9 @@ function vInversionesPropio(v, c) {
     <div class="pinp">${c.invPlat.map(p => `<a href="#plataforma-${p.id}">${platBadge(p, 'xs')}<span>${esc(p.nombre)}</span><b>${p.cc ? money(p.cc.saldo, p.cc.moneda) : '—'}</b></a>`).join('')}</div>`)}
   ${clases.length ? `<section class="expl"><h2>Explorá tu cartera</h2><div class="chips-x">${clases.map(([k, x]) => `<a class="chipx" href="#clase-${encodeURIComponent(k)}"><span class="cxi">${IC[ICLASE[k]] || IC.inversiones}</span><span><b>${esc(k)}</b><small>${pct(x / (c.valPos || 1), 0)}</small></span></a>`).join('')}</div></section>` : ''}
   ${S.posiciones.length > 3 ? `<label class="ibus"><input id="invBus" type="search" autocomplete="off" placeholder="Buscar por ticker (ej.: BCAHA, GGAL, USDT)"></label><p class="muted small" id="invBusNo" hidden>Ningún activo coincide con esa búsqueda.</p>` : ''}
-  <h2 class="gh2">Tus plataformas</h2>
+  ${(() => { const sv = S.posiciones.filter(fciSinVinculo); return sv.length ? `<a class="nstrip w fv-strip" href="#activo-${sv[0].id}">${IC.info}<span>${sv.length === 1 ? esc(sv[0].ticker) + ' no se actualiza solo' : sv.length + ' fondos no se actualizan solos (' + sv.map(z => esc(z.ticker)).join(', ') + ')'}: falta vincularlo${sv.length === 1 ? '' : 's'} a su cuotaparte.</span><b class="iolgo">Vincular</b></a>` : ''; })()}
+  
+<h2 class="gh2">Tus plataformas</h2>
   ${c.invPlat.map(plataforma).join('')}
   <button type="button" class="btn addbig" id="ipAdd">${IC.plus} Agregar plataforma</button>
   ${ops.length ? card(`<h2>Historial de operaciones</h2><div class="list">${ops.slice(0, 3).map(movFila).join('')}</div>${verTodos('operaciones', 'Ver todas las operaciones')}`) : ''}
@@ -2316,7 +2327,7 @@ document.addEventListener('click', (e) => { const a = e.target.closest('a[data-e
 /* ================= VERSIÓN REAL: fuentes de datos y conexión con IOL ================= */
 const http = async (url, opt = {}) => { const r = await fetch(url, opt); let j = null; try { j = await r.json(); } catch (_) {} return { ok: r.ok, status: r.status, j }; };
 const ahoraTxt = () => new Date().toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
-const fFecha = (s) => { const d = new Date(s); return isFinite(d) ? d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) : String(s || ''); };
+const fFecha = (s) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '').slice(0, 10)); if (m) return m[3] + '/' + m[2]; const d = new Date(s); return isFinite(d) ? d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) : String(s || ''); };
 const hace = (ts) => { const m = Math.round((Date.now() - ts) / 60000); return m < 60 ? `hace ${m} min` : m < 1440 ? `hace ${Math.round(m / 60)} h` : `hace ${Math.round(m / 1440)} días`; };
 
 /* ---------- dólar del día: DolarApi (sin cuenta) ---------- */
@@ -2345,20 +2356,98 @@ const dolarCard = () => {
 
 /* ---------- fondos comunes: cuotaparte diaria (ArgentinaDatos, sin cuenta) ---------- */
 const FCI_TIPOS = [['mercadoDinero', 'Money market'], ['rentaFija', 'Renta fija'], ['rentaVariable', 'Renta variable'], ['rentaMixta', 'Renta mixta'], ['otros', 'Otros']];
-let FCI_LISTA = null;
+let FCI_LISTA = null, FCI_LTS = 0;
 async function cargarFCI() {
-  if (FCI_LISTA && FCI_LISTA.length) return FCI_LISTA;
+  if (FCI_LISTA && FCI_LISTA.length && Date.now() - FCI_LTS < 3600e3) return FCI_LISTA;
   const out = [];
   await Promise.all(FCI_TIPOS.map(async ([t, n]) => { try { const x = await http(`https://api.argentinadatos.com/v1/finanzas/fci/${t}/ultimo`);
     if (x.ok && Array.isArray(x.j)) x.j.forEach(f => { if (f && f.fondo && f.vcp) out.push({ fondo: f.fondo, vcp: Number(f.vcp), fecha: f.fecha, tipo: n }); }); } catch (_) {} }));
-  FCI_LISTA = out.sort((a, b) => a.fondo.localeCompare(b.fondo)); return FCI_LISTA;
+  if (!out.length && FCI_LISTA && FCI_LISTA.length) return FCI_LISTA; // sin conexión: queda la lista anterior
+  FCI_LISTA = out.sort((a, b) => a.fondo.localeCompare(b.fondo)); FCI_LTS = Date.now(); for (const k in RINDE_TNA) delete RINDE_TNA[k]; return FCI_LISTA;
 }
+const fciSinVinculo = (p) => p.clase === 'FCI' && !p.fondo && p.origen !== 'IOL';
 async function actualizarFondos(forzar) {
-  if (!S || !S.posiciones.some(p => p.clase === 'FCI' && p.fondo)) return;
+  if (!S) return; const hayCta = S.cuentas.some(c => c.rinde), haySin = S.posiciones.some(fciSinVinculo);
+  if (!S.posiciones.some(p => p.clase === 'FCI' && p.fondo) && !hayCta && !haySin) return;
   if (!forzar && S.fciTs && Date.now() - S.fciTs < 6 * 3600e3) return;
   const L = await cargarFCI(); if (!L.length) return; let n = 0;
+  S.posiciones.filter(fciSinVinculo).forEach(p => { const z = fondoUnico(p, L); if (z) { vincularFondo(p, z, valorPos(p), valorPos(p) - p.costo); p.fondoAuto = true; n++; } });
+  if (hayCta) { await cargarTnaRinde(); if (rendirCuentas(L)) n++; }
   S.posiciones.forEach(p => { if (p.clase === 'FCI' && p.fondo) { const f = L.find(z => z.fondo === p.fondo); if (f) { p.precio = f.vcp; p.precioFuente = 'cuotaparte'; p.precioHora = fFecha(f.fecha); if (!p.fciTipo) p.fciTipo = f.tipo; n++; } } });
   S.fciTs = Date.now(); if (n) { guardar(); render(); }
+}
+/* 0.4.3: fondos sin cuotaparte y cuentas que rinden (money market) */
+function fondoUnico(p, L) {
+  const exact = L.find(z => sinTilde(z.fondo) === sinTilde(p.nombre)); if (exact) return exact;
+  if (!p.ticker || !esCodigo(p.ticker)) return null;
+  const k = Object.keys(FCI_COD).find(k => p.ticker.toUpperCase().startsWith(k)); if (!k) return null; // solo códigos conocidos: sin adivinar
+  const r = buscarFci(p.ticker, L).filter(z => z.fecha >= '2026'); return r.length === 1 ? r[0] : null;
+}
+function vincularFondo(p, z, v, g) {
+  p.fondo = z.fondo; p.nombre = z.fondo; p.moneda = fciUsd(z.fondo) ? 'USD' : 'ARS'; p.expo = p.moneda === 'USD' ? 'Dólares' : 'Pesos';
+  p.cant = v / z.vcp; p.precio = z.vcp; p.costo = Math.round((v - g) * 100) / 100; p.precioFuente = 'cuotaparte'; p.precioHora = fFecha(z.fecha); if (!p.fciTipo) p.fciTipo = z.tipo; p.vinculado = hoyISO();
+}
+function fVincularFondo(id) {
+  const p = pos(id); if (!p) return; const v0 = valorPos(p), g0 = v0 - p.costo;
+  const f = form({ titulo: 'Vincular ' + (p.ticker || 'fondo'), sub: 'Para que se actualice solo cada día', fin: (r) => { toast(r.titulo); render(); },
+    campos: `<div class="cfg-why">${IC.info}<span>Elegí el fondo exacto (con su clase) y copiá de ${esc(plat(p.plat)?.nombre || 'tu plataforma')} cuánto vale hoy y cuánto ganaste. Desde ahí, Neto sigue la cuotaparte publicada por la CAFCI (vía ArgentinaDatos).</span></div>
+      <label>Buscar fondo<input name="q" autocomplete="off" value="${esc(p.ticker && p.ticker !== 'FCI' ? p.ticker : '')}" placeholder="Cargando la lista de fondos…"></label>
+      <input type="hidden" name="f"><div id="fciSel" class="fci-sel" hidden></div><div id="fciRes" class="fci-res"></div>
+      <label><span class="fci-vl">Cuánto vale hoy</span><input name="vh" inputmode="decimal" value="${String(Math.round(v0 * 100) / 100).replace('.', ',')}"></label>
+      <div class="two"><label>Resultado<select name="sg"><option value="1" ${g0 >= 0 ? 'selected' : ''}>Ganancia (+)</option><option value="-1" ${g0 < 0 ? 'selected' : ''}>Pérdida (−)</option></select></label><label>Importe<input name="gan0" inputmode="decimal" value="${String(Math.round(Math.abs(g0) * 100) / 100).replace('.', ',')}"></label></div>`,
+    validar: (x) => { const e = []; if (!(FCI_LISTA || []).some(z => z.fondo === x.f)) e.push({ t: 'Buscá el fondo y tocalo en la lista.' }); if (!(num(x.vh) > 0)) e.push({ t: 'Ingresá cuánto vale hoy.' }); return e; },
+    efecto: (x) => { const z = (FCI_LISTA || []).find(y => y.fondo === x.f); if (!z) return ''; const mo = fciUsd(z.fondo) ? 'USD' : 'ARS'; return `${esc(p.ticker)} queda en <b>${money(num(x.vh), mo)}</b> (invertido ${money(num(x.vh) - ganFci(x), mo)}) y sigue la cuotaparte de <b>${esc(z.fondo)}</b> (última: ${fFecha(z.fecha)}). No mueve dinero.`; },
+    aplicar: (x) => { const z = FCI_LISTA.find(y => y.fondo === x.f); vincularFondo(p, z, num(x.vh), ganFci(x)); delete p.fondoAuto; return { titulo: 'Fondo vinculado · se actualiza solo' }; } });
+  const q = $('[name=q]', f), res = $('#fciRes', f), sel = $('#fciSel', f), hid = $('[name=f]', f);
+  const elegir = (n) => { hid.value = n; sel.hidden = false; sel.innerHTML = `<b>${esc(n)}</b><small>${fciUsd(n) ? 'Fondo en dólares: valores en US$' : 'Fondo en pesos'}</small>`; res.innerHTML = ''; $('.fci-vl', f).textContent = fciUsd(n) ? 'Cuánto vale hoy (US$)' : 'Cuánto vale hoy ($)'; $('#sheet')?._upd?.(); };
+  const pintar = () => { const L = FCI_LISTA || []; if (!L.length) return; const r = buscarFci(q.value, L).filter(z => z.fecha >= '2026');
+    res.innerHTML = q.value.trim().length < 2 ? '' : r.length ? r.map(z => `<button type="button" class="fci-op" data-n="${esc(z.fondo)}"><b>${esc(z.fondo)}</b><small>${esc(z.tipo)}${fciUsd(z.fondo) ? ' · dólares' : ''}</small></button>`).join('') : '<p class="muted small">No lo encontré. Probá con una palabra del nombre (por ejemplo "Ahorro").</p>'; };
+  q.addEventListener('input', () => { hid.value = ''; sel.hidden = true; pintar(); $('#sheet')?._upd?.(); });
+  res.addEventListener('click', (e) => { const b = e.target.closest('.fci-op'); if (b) elegir(b.dataset.n); });
+  cargarFCI().then(L => { if (!q.isConnected) return; q.placeholder = L.length ? `Nombre o código (${L.length} fondos)` : 'No se pudo cargar la lista'; pintar(); });
+}
+// cuentas que rinden: el saldo crece como la cuotaparte del fondo money market donde está invertido
+const FONDO_BILLETERA = { mercadopago: 'Mercado Fondo - Clase A' };
+const RINDE_TNA = {};
+async function cargarTnaRinde() {
+  for (const fo of [...new Set(S.cuentas.filter(c => c.rinde).map(c => c.rinde.fondo))]) { if (RINDE_TNA[fo]) continue;
+    const z = (FCI_LISTA || []).find(y => y.fondo === fo); if (!z) continue; const t = FCI_TIPOS.find(y => y[1] === z.tipo); if (!t) continue;
+    try { const x = await http(`https://api.argentinadatos.com/v1/finanzas/fci/${t[0]}/penultimo`); const a = x.ok && Array.isArray(x.j) ? x.j.find(y => y && y.fondo === fo) : null;
+      if (a && a.vcp > 0 && a.fecha < z.fecha) { const d = Math.max(1, Math.round((Date.parse(z.fecha) - Date.parse(a.fecha)) / 864e5)); RINDE_TNA[fo] = { tna: (z.vcp / a.vcp - 1) * 365 / d, f: z.fecha }; } } catch (_) {} }
+}
+function rendirCuentas(L) {
+  let hubo = false;
+  S.cuentas.filter(c => c.rinde).forEach(c => { const z = L.find(y => y.fondo === c.rinde.fondo); if (!z || !(z.vcp > 0)) return;
+    if (!c.rinde.vcp) { c.rinde.vcp = z.vcp; c.rinde.fecha = z.fecha; hubo = true; return; }
+    if (z.fecha <= c.rinde.fecha || z.vcp <= 0) return;
+    const r = Math.round(c.saldo * (z.vcp / c.rinde.vcp - 1) * 100) / 100; const f0 = c.rinde.fecha; c.rinde.vcp = z.vcp; c.rinde.fecha = z.fecha; hubo = true;
+    if (Math.abs(r) < 0.01 || c.saldo <= 0) return;
+    c.saldo = Math.round((c.saldo + r) * 100) / 100;
+    S.movs.push({ id: nuevoId(), fecha: hoyISO(), tipo: 'ingreso', sub: 'Rendimiento', desc: 'Rendimiento · ' + c.rinde.fondo.replace(/ - Clase .*/, ''), importe: r, moneda: c.moneda, cuenta: c.id, rend: true, periodo: [f0, z.fecha] });
+    toast(`${nombreDe(c.id)} rindió ${plata2(r).slice(1)}`); });
+  return hubo;
+}
+const plata2 = (x) => (x >= 0 ? '+' : '−') + '$ ' + Math.abs(x).toLocaleString('es-AR', { minimumFractionDigits: Math.abs(x) < 1000 ? 2 : 0, maximumFractionDigits: Math.abs(x) < 1000 ? 2 : 0 });
+const rindeTxt = (c) => { if (!c.rinde) return ''; const t = RINDE_TNA[c.rinde.fondo]; return t ? 'rinde ' + pct(t.tna, 1) + ' TNA' : 'rinde a diario'; };
+const ganadoMes = (c) => S.movs.filter(m => m.rend && m.cuenta === c.id && m.fecha.slice(0, 7) === hoyISO().slice(0, 7)).reduce((a, m) => a + m.importe, 0);
+function fRindeCuenta(cid) {
+  const c = cuenta(cid); if (!c) return; const e = S.entidades.find(x => x.cuentas.includes(cid)), sug = FONDO_BILLETERA[logoKey(e && e.nombre)] || '';
+  const f = form({ titulo: c.rinde ? 'Rendimiento de ' + nombreDe(cid) : '¿Tu saldo rinde?', sub: 'Money market: el saldo crece cada día', fin: (r) => { toast(r.titulo); render(); },
+    campos: `<div class="cfg-why">${IC.info}<span>Si tu billetera invierte el saldo en un fondo money market, Neto suma cada día lo que rindió, siguiendo la cuotaparte publicada del fondo (CAFCI, vía ArgentinaDatos). La cuotaparte llega con uno o dos días hábiles de demora; se calcula sobre tu saldo actual, así que puede diferir por centavos del que te informa la billetera.</span></div>
+      <label>Fondo<input name="q" autocomplete="off" value="${esc(c.rinde ? c.rinde.fondo : sug)}" placeholder="Cargando la lista de fondos…"></label><input type="hidden" name="f" value="${esc(c.rinde ? c.rinde.fondo : '')}"><div id="fciSel" class="fci-sel" hidden></div><div id="fciRes" class="fci-res"></div>
+      ${sug ? `<p class="muted small" style="margin:0">${esc(e.nombre)} invierte el saldo en <b>${esc(sug)}</b>.</p>` : ''}
+      ${c.rinde ? '<label class="chk"><input type="checkbox" name="off"> Dejar de calcular el rendimiento</label>' : ''}`,
+    validar: (x) => x.off ? [] : (FCI_LISTA || []).some(z => z.fondo === x.f) ? [] : [{ t: 'Elegí el fondo de la lista.' }],
+    efecto: (x) => x.off ? 'Se deja de sumar el rendimiento. Los rendimientos ya registrados quedan.' : x.f ? `${esc(nombreDe(cid))} suma cada día lo que rinde <b>${esc(x.f)}</b>. No mueve dinero entre cuentas.` : '',
+    aplicar: (x) => { if (x.off) { delete c.rinde; return { titulo: 'Rendimiento desactivado' }; } const z = FCI_LISTA.find(y => y.fondo === x.f); c.rinde = { fondo: z.fondo, vcp: z.vcp, fecha: z.fecha, desde: hoyISO() }; delete RINDE_TNA[z.fondo]; cargarTnaRinde().then(() => render()); return { titulo: 'Rendimiento activado' }; } });
+  const q = $('[name=q]', f), res = $('#fciRes', f), sel = $('#fciSel', f), hid = $('[name=f]', f);
+  const elegir = (n) => { hid.value = n; sel.hidden = false; sel.innerHTML = `<b>${esc(n)}</b><small>Money market</small>`; res.innerHTML = ''; $('#sheet')?._upd?.(); };
+  const pintar = () => { const L = (FCI_LISTA || []).filter(z => z.tipo === 'Money market' && z.fecha >= '2026'); if (!L.length) return; if (!hid.value && L.some(z => z.fondo === q.value)) { elegir(q.value); return; }
+    const r = buscarFci(q.value, L); res.innerHTML = q.value.trim().length < 2 || hid.value ? '' : r.length ? r.map(z => `<button type="button" class="fci-op" data-n="${esc(z.fondo)}"><b>${esc(z.fondo)}</b><small>Money market</small></button>`).join('') : '<p class="muted small">No encontré ese fondo money market.</p>'; };
+  q.addEventListener('input', () => { hid.value = ''; sel.hidden = true; pintar(); $('#sheet')?._upd?.(); });
+  res.addEventListener('click', (ev) => { const b = ev.target.closest('.fci-op'); if (b) elegir(b.dataset.n); });
+  if (hid.value) elegir(hid.value);
+  cargarFCI().then(L => { if (!q.isConnected) return; q.placeholder = L.length ? 'Nombre del fondo' : 'No se pudo cargar la lista'; pintar(); });
 }
 const sinTilde = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const ganFci = (x) => (Math.abs(num(x.gan0)) || 0) * (x.sg === '-1' ? -1 : 1);
@@ -2894,7 +2983,7 @@ function render() {
   else if (r.startsWith('mes-')) vMes(v, r.slice(4)); else if (r.startsWith('gastos-')) vGastosMes(v, r.slice(7)); else if (r.startsWith('clase-')) vClase(v, decodeURIComponent(r.slice(6)), c); else if (r.startsWith('cat-')) vCategoria(v, r.slice(4, -8), r.slice(-7)); else if (r.startsWith('meta-')) vMetaDet(v, r.slice(5), c); else if (r.startsWith('medios-')) vMedios(v, r.slice(7));
   else if (r.startsWith('plataforma-')) vPlataforma(v, r.slice(11), c); else if (r.startsWith('activo-')) vActivo(v, r.slice(7)); else if (r.startsWith('oportunidad-')) vOportunidad(v, r.slice(12), c); else vInicio(v, c);
 }
-window.__cfp = { render: () => render(), calc: () => calc(), estado: () => S, metas: () => S.metas.map(m => [m.nombre, avanceMeta(m).estado, Math.round(avanceMeta(m).pct * 100)]) };
+window.__cfp = { _resetFci: () => { FCI_LTS = 0; }, render: () => render(), calc: () => calc(), estado: () => S, metas: () => S.metas.map(m => [m.nombre, avanceMeta(m).estado, Math.round(avanceMeta(m).pct * 100)]) };
 addEventListener('hashchange', () => { if (!S) return; render(); scrollTo(0, 0); $('#view').focus({ preventScroll: true }); });
 iniciar();
 }
