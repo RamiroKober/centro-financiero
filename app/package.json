@@ -1,7 +1,7 @@
 {
   "name": "centro-financiero",
   "private": true,
-  "version": "0.4.3",
+  "version": "0.4.4",
   "description": "Centro Financiero Personal: finanzas e inversiones, con datos solo en el celular",
   "dependencies": {
     "@capacitor/android": "^7.0.0",
