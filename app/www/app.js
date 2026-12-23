@@ -257,6 +257,13 @@ function serieSim(p) { let s = 0; for (const ch of p.ticker) s += ch.charCodeAt(
   for (let i = 0; i < 12; i++) { v *= 1 + Math.sin(i * 1.7 + s) * vol * 0.6 + (p.clase === 'FCI' ? 0.012 : 0.006); r.push(v); } return r.map(x => x / r[11] * p.precio); }
 
 /* ================= piezas comunes ================= */
+IC.sol = I('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>');
+IC.luna = I('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>');
+const temaPref = () => { try { return localStorage.getItem('cfp-tema') || 'auto'; } catch (_) { return 'auto'; } };
+const temaOscuro = () => { const t = temaPref(); return t === 'dark' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches); };
+function aplicarTema(t) { if (t) { try { localStorage.setItem('cfp-tema', t); } catch (_) {} } const v = temaPref(); if (v === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v;
+  const m = document.querySelector('meta[name=theme-color]'); if (m) m.content = temaOscuro() ? '#1B2432' : '#F0F3F8'; }
+aplicarTema();
 const card = (inner, cls = '') => `<section class="card ${cls}">${inner}</section>`;
 const fila = (href, ico, titulo, sub, valor, vsub, cls = '') => `<a class="row ${cls}" href="#${href}">${ico ? `<span class="ri">${ico}</span>` : ''}<span class="rt"><b>${titulo}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="rv"><b>${valor}</b>${vsub ? `<small>${vsub}</small>` : ''}</span>${IC.flecha}</a>`;
 const badge = (sig, col, cls = '') => `<span class="sig ${cls}" style="background:${col}">${esc(sig)}</span>`;
@@ -347,13 +354,14 @@ function vFinanzas(v, c) {
     <a class="hero-link" href="#deudas">Compromisos a pagar: <b>${money(c.deudas)}</b> ${IC.flecha}</a></section>
   ${AV.strip}
   <div class="quick">${[['gasto', 'Gasto', 'gasto'], ['ingreso', 'Ingreso', 'ingreso'], ['transferencia', 'Transferir', 'transferir']].map(([k, t, i]) => `<button type="button" class="chipb" data-acc="${k}">${IC[i]}${t}</button>`).join('')}</div>
-  ${S.modo === 'propio' && mesAlta() === c.mes ? `<button type="button" class="nstrip rc-strip" data-acc="reclasif">${IC.info}<span>${S.movs.some(m => m.reclasif) ? 'Capital inicial reclasificado: ' + money(S.movs.filter(m => m.reclasif).reduce((s2, m) => s2 + toArs(m.importe, m.moneda), 0)) : '¿Empezás a medir este mes? Convertí parte de tu capital inicial en ingreso (por ejemplo, el aguinaldo)'}</span><b class="iolgo">${S.movs.some(m => m.reclasif) ? 'Agregar' : 'Convertir'}</b></button>` : ''}
-  ${card(`<h2>Dónde está tu dinero</h2><div class="ents">${ents}</div>`)}
+  ${S.modo === 'propio' && mesAlta() === c.mes && !S.movs.some(m => m.reclasif) ? `<button type="button" class="nstrip rc-strip" data-acc="reclasif">${IC.info}<span>${S.movs.some(m => m.reclasif) ? 'Capital inicial reclasificado: ' + money(S.movs.filter(m => m.reclasif).reduce((s2, m) => s2 + toArs(m.importe, m.moneda), 0)) : '¿Empezás a medir este mes? Convertí parte de tu capital inicial en ingreso (por ejemplo, el aguinaldo)'}</span><b class="iolgo">${S.movs.some(m => m.reclasif) ? 'Agregar' : 'Convertir'}</b></button>` : ''}
+  ${card(`<div class="ch"><h2>Dónde está tu dinero</h2></div><div class="ents">${ents}</div><button type="button" class="ent-add" id="bNuevaCta">${IC.plus}<span><b>Agregar cuenta, billetera o moneda</b><small>Banco, Naranja X, Ualá, dólares, euros…</small></span></button>`)}
   ${card(`<div class="ch"><h2>Tarjetas de crédito</h2><a class="link" href="#tarjetas">Administrar ${IC.flecha}</a></div><div class="list">${S.tarjetas.map(t => { const r = resumenTarjeta(t);
     return `<a class="row tcrow" href="#tarjetas">${badge(SIG_RED[t.red] || 'TC', COL_RED[t.red] || '#668CD0', 'sm')}<span class="rt"><b class="ell">${esc(t.nombre)} · ${esc(t.emisor)}</b>${tcMon(r)}<small>${t.resumen ? 'Vence ' + fd(t.resumen.vence) + ' · ' + r.estado : 'Falta cargar el resumen'}</small></span><span class="rv"><b>${money(r.deudaTotal)}</b><small>deuda total</small></span>${IC.flecha}</a>`; }).join('')}</div>`)}
   ${card(`<div class="list">${fila('prestamos', IC.prestamo, 'Créditos y deudas por préstamos', S.prestamos.filter(p => p.saldo > 0).length + ' abiertos', money(c.creditos - c.deudaPrest, 'ARS', true), 'saldo neto')}
     <a class="row" href="#inversiones"><span class="ri v">${IC.inversiones}</span><span class="rt"><b>Plataformas de inversión</b><small>Balanz, IOL y BingX se gestionan en Inversiones</small></span><span class="plats">${S.plataformas.map(p => platBadge(p, 'xs')).join('')}</span>${IC.flecha}</a></div>`)}
   ${card(`<h2>Movimientos recientes</h2><div class="list">${rec.map(movFila).join('')}</div>${verTodos('movimientos')}`)}`;
+  $('#bNuevaCta', v)?.addEventListener('click', fTipoCuenta);
 }
 function vEntidad(v, id) {
   const e = S.entidades.find(x => x.id === id); if (!e) return nf(v);
@@ -943,6 +951,7 @@ function vAjustes(v) {
     ${conDias ? `<select data-pref="${k}.dias" aria-label="Anticipación">${opciones.map(n => `<option value="${n}" ${P[k].dias === n ? 'selected' : ''}>${n} días antes</option>`).join('')}</select>` : '<span></span>'}</div>`;
   v.innerHTML = `${card(`<div class="perfil"><span class="avatar lg">${avatarInner()}</span><span><b>${nombreUsr() ? esc(nombreUsr()) : 'Tu perfil'}</b><small>${esc(sesion.email)}</small></span><button class="btn sm" type="button" id="bImg">${IC.camara} Cambiar imagen</button></div>
     <div class="list"><div class="row"><span class="ri n">${IC.persona}</span><span class="rt"><b>Nombre</b><small>${nombreUsr() ? esc(nombreUsr()) + ' · se usa para saludarte y en los mensajes' : 'Todavía no lo cargaste. Mientras tanto, el saludo es neutral.'}</small></span><button class="btn sm" type="button" id="bNom">${nombreUsr() ? 'Editar' : 'Agregar'}</button></div></div>
+    <div class="ap-row"><span class="rt"><b>Apariencia</b><small>Automático sigue el modo de tu celular</small></span><div class="seg2 ap-seg" role="group">${[['auto', 'Auto', IC.reloj], ['light', 'Claro', IC.sol], ['dark', 'Oscuro', IC.luna]].map(([k, t2, ic]) => `<button type="button" data-tema="${k}" aria-pressed="${temaPref() === k}">${ic}${t2}</button>`).join('')}</div></div>
     <p class="simul">${IC.candado} Tus datos quedan guardados solo en este celular. No hay servidor ni nube: si desinstalás la app o borrás sus datos, se pierden.</p>`)}
   ${card(`<h2>Seguridad</h2><div class="list"><div class="row"><span class="ri n">${IC.candado}</span><span class="rt"><b>PIN de acceso</b><small>${leerCred(sesion.email) ? '6 números · guardado cifrado en este celular' : 'Sin PIN definido'}</small></span><button class="btn sm" type="button" id="bPin">${leerCred(sesion.email) ? 'Cambiar PIN' : 'Definir PIN'}</button></div></div>
     `)}
@@ -960,6 +969,7 @@ function vAjustes(v) {
   $('#selRef', v)?.addEventListener('change', (e) => { S.prefs.dolarRef = e.target.value; const r = S.dolar && S.dolar.v[e.target.value]; if (r && r.venta) S.mep = r.venta; guardar(); toast('Dólar de referencia: ' + e.target.selectedOptions[0].text); });
   $$('input[name=aviso]', v).forEach(el => el.addEventListener('change', () => { S.prefs.aviso = el.value; guardar(); toast(el.value === 'A' ? 'Avisos como franja' : 'Avisos dentro del recuadro principal'); }));
   $('#bReset').addEventListener('click', () => hoja(cab('Borrar todos mis datos') + '<p>Se borra todo lo que cargaste en este celular y la app vuelve a empezar vacía. No se puede deshacer.</p><div class="actions"><button class="btn" type="button" data-cerrar>Cancelar</button><button class="btn primary" type="button" id="bR">Borrar todo</button></div>', (sh) => $('#bR', sh).addEventListener('click', () => { S = VACIO_INICIAL(S.usuario); guardar(); cerrarHoja(); location.hash = 'inicio'; render(); })));
+  $$('[data-tema]', v).forEach(b => b.addEventListener('click', () => { aplicarTema(b.dataset.tema); render(); }));
   $('#bNom').addEventListener('click', fNombre); $('#bImg').addEventListener('click', fPerfilImg); $('#bPin').addEventListener('click', fCambiarPin);
   $('#bSalir').addEventListener('click', () => { ls.del(SES); sesion = null; S = null; history.replaceState(null, '', location.pathname); acceso(); });
 }
@@ -1500,7 +1510,8 @@ const TIPOS = [['banco', 'Cuenta bancaria', 'Caja de ahorro o cuenta corriente',
   ['billetera', 'Otra billetera', 'Ualá, Brubank, Personal Pay…', IC.celular || IC.moneda], ['efectivo', 'Efectivo', 'Pesos o dólares en mano', IC.cat_ahorro], ['usdfis', 'Dólares físicos', 'Billetes guardados', IC.cat_ahorro],
   ['usdcta', 'Cuenta en dólares', 'Caja de ahorro en US$', IC.finanzas], ['otra', 'Otra moneda', 'Euros, reales…', IC.moneda], ['custom', 'Personalizado', 'Cualquier otro lugar', IC.plus]];
 function fTipoCuenta() {
-  hoja(cab('Agregar cuenta', '¿Dónde tenés ese dinero?') + `<div class="tipos">${TIPOS.map(([k, t, s, ic]) => `<button type="button" data-tipo="${k}"><span class="ti">${ic}</span><b>${t}</b><small>${s}</small></button>`).join('')}</div>`,
+  const icT = { mp: marca('Mercado Pago', 'MP', 'sm'), nx: marca('Naranja X', 'NX', 'sm'), efectivo: moneda1('ARS', 'sm'), usdfis: moneda1('USD', 'sm'), otra: `<span class="sig logo mon sm"><img src="logos/euro.png" alt="Euros"></span>` };
+  hoja(cab('Agregar cuenta', '¿Dónde tenés ese dinero?') + `<div class="tipos">${TIPOS.map(([k, t, s, ic]) => `<button type="button" data-tipo="${k}"><span class="ti">${icT[k] || ic}</span><b>${t}</b><small>${s}</small></button>`).join('')}</div>`,
     (s) => $$('[data-tipo]', s).forEach(b => b.addEventListener('click', () => fCuentaNueva(b.dataset.tipo))));
   $('#sheet').dataset.guia = 'tipos';
 }
@@ -2968,7 +2979,8 @@ function render() {
   if (r.startsWith('gastos-')) t = 'Movimientos de ' + mesLargo(r.slice(7)); if (r.startsWith('cat-')) t = cat(r.slice(4, -8)).corto; if (r.startsWith('meta-')) t = S.metas.find(m => m.id === r.slice(5))?.nombre || 'Meta'; if (r.startsWith('clase-')) t = decodeURIComponent(r.slice(6));
   t = { categorias: 'Categorías', disponible: 'Disponible del mes', liquido: 'Dinero disponible', aportes: 'Aportes y retiros', 'cartera-rendimiento': 'Rendimiento', 'cartera-diversificacion': 'Diversificación', 'bingx-demo': 'BingX · simulación' }[r] || t;
   const back = volver(r);
-  $('#top').innerHTML = `${back ? `<a class="back" href="#${back}" aria-label="Volver">${IC.atras}</a>` : ''}<h1>${esc(t || 'Inicio')}</h1>${S.modo === 'propio' ? '' : '<span class="demo-tag">DEMO</span>'}<a class="avatar" href="#ajustes" aria-label="Cuenta y ajustes">${avatarInner()}</a>`;
+  $('#top').innerHTML = `${back ? `<a class="back" href="#${back}" aria-label="Volver">${IC.atras}</a>` : ''}<h1>${esc(t || 'Inicio')}</h1>${S.modo === 'propio' ? '' : '<span class="demo-tag">DEMO</span>'}<button type="button" class="tema-b" id="bTema" aria-label="${temaOscuro() ? 'Pasar a modo claro' : 'Pasar a modo oscuro'}">${temaOscuro() ? IC.sol : IC.luna}</button><a class="avatar" href="#ajustes" aria-label="Cuenta y ajustes">${avatarInner()}</a>`;
+  $('#bTema').addEventListener('click', () => { aplicarTema(temaOscuro() ? 'light' : 'dark'); render(); toast(temaOscuro() ? 'Modo oscuro' : 'Modo claro'); });
   const uni = universoDe(r), v0 = $('#view'); if (document.body.dataset.uni !== uni) { v0.classList.remove('fade'); void v0.offsetWidth; v0.classList.add('fade'); }
   document.body.dataset.sec = sec; document.body.dataset.uni = uni;
   const nav = SECC.map(([id, n, ic]) => `<a href="#${id}" ${sec === id ? 'aria-current="page"' : ''}><span class="nic">${ic}</span><span>${n}</span></a>`).join('');
