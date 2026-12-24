@@ -59,10 +59,13 @@ const usdTxt = (v) => v > 0.004 ? ' + ' + money(v, 'USD') : '';
 /* 0.5.0: compras en cuotas. No suman el total a la tarjeta: cada período toma solo la cuota que le toca. */
 const menosMes = (iso) => { const [y, mo, d] = iso.split('-').map(Number); const n = mo === 1 ? [y - 1, 12] : [y, mo - 1]; return n[0] + '-' + String(n[1]).padStart(2, '0') + '-' + String(d).padStart(2, '0'); };
 // número de cuota que cae en el período abierto (el que cierra en t.cierre); 1 = la primera
-function cuotaEnPeriodo(m, t) { const f = String(m.fecha).slice(0, 10); let c = t.cierre, k = 1, g = 0; while (g++ < 60 && menosMes(c) >= f) { c = menosMes(c); k++; } return k; }
+function cuotaEnPeriodo(m, t) { const f = String(m.fecha).slice(0, 10); let c = t.cierre, k = 1, g = 0; while (g++ < 60 && menosMes(c) >= f) { c = menosMes(c); k++; } return k + (m.cuotasPrevias || 0); }
+// suscripciones mensuales que se debitan de una tarjeta (Netflix, Spotify, Claude…)
+const subsDe = (t) => (S.suscripciones || []).filter(x => x.tarjeta === t.id && !x.hasta);
 const comprasCuotas = (t) => S.movs.filter(m => m.tarjeta === t.id && m.tipo === 'gasto' && m.cuotaDin && m.cuotas > 1);
 function cuotasTarjeta(t) {
-  const o = { per: 0, perUsd: 0, fut: 0, futUsd: 0, activas: [] };
+  const o = { per: 0, perUsd: 0, fut: 0, futUsd: 0, activas: [], subs: subsDe(t), subsPer: 0, subsPerUsd: 0 };
+  for (const x of o.subs) { if (x.moneda === 'USD') { o.perUsd += x.monto; o.subsPerUsd += x.monto; } else { o.per += x.monto; o.subsPer += x.monto; } }
   for (const m of comprasCuotas(t)) { const k = cuotaEnPeriodo(m, t); if (k > m.cuotas) continue; const rest = m.cuotas - k, usd = m.moneda === 'USD';
     if (usd) { o.perUsd += m.consumo; o.futUsd += m.consumo * rest; } else { o.per += m.consumo; o.fut += m.consumo * rest; }
     o.activas.push({ m, k, rest }); }
@@ -84,7 +87,8 @@ function resumenTarjeta(t) {
 }
 const difMeses = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
 // cuotas de compras de meses anteriores que caen en este mes (cuota 2 en adelante)
-const cuotasDelMes = (mes) => S.movs.filter(m => m.tipo === 'gasto' && m.tarjeta && m.cuotas > 1 && m.fecha.slice(0, 7) < mes).map(m => { const d = difMeses(m.fecha.slice(0, 7), mes); return d >= 1 && d < m.cuotas ? { ...m, desc: m.desc + ' · cuota ' + (d + 1) + ' de ' + m.cuotas, cuotaN: d + 1, fecha: mes + '-01T00:00', virtual: true } : null; }).filter(Boolean);
+const cuotasDelMes = (mes) => S.movs.filter(m => m.tipo === 'gasto' && m.tarjeta && m.cuotas > 1 && m.fecha.slice(0, 7) < mes).map(m => { const d = difMeses(m.fecha.slice(0, 7), mes), pv = m.cuotasPrevias || 0; return d >= 1 && d < m.cuotas - pv ? { ...m, desc: m.desc + ' · cuota ' + (d + 1 + pv) + ' de ' + m.cuotas, cuotaN: d + 1 + pv, fecha: mes + '-01T00:00', virtual: true } : null; }).filter(Boolean)
+  .concat((S.suscripciones || []).filter(x => x.desde <= mes && (!x.hasta || mes <= x.hasta) && mes <= S.hoy.slice(0, 7)).map(x => ({ id: 'sub-' + x.id, subId: x.id, tipo: 'gasto', desc: x.nombre + ' · suscripción', cat: x.cat, importe: x.monto, consumo: x.monto, moneda: x.moneda, tarjeta: x.tarjeta, fecha: mes + '-01T00:00', virtual: true })));
 function statsMes(mes) {
   const ms = S.movs.filter(m => m.fecha.startsWith(mes)).concat(cuotasDelMes(mes));
   if (!ms.length) { const h = S.historia.find(x => x.mes === mes); return h ? { mes, conDetalle: false, ingresos: h.ingresos || 0, consumo: h.gastos || 0, otros: 0, porCat: {}, aportes: 0, gastos: [] } : (mes === S.hoy.slice(0, 7) ? { mes, conDetalle: true, vacio: true, ingresos: 0, consumo: 0, otros: 0, porCat: {}, aportes: 0, gastos: [] } : null); }
@@ -114,9 +118,11 @@ function calc() {
   const deudaTarj = S.tarjetas.reduce((s, t) => s + resumenTarjeta(t).deudaTotal, 0);
   const deudaPrest = S.prestamos.filter(p => p.sentido === 'recibido').reduce((s, p) => s + toArs(p.saldo, p.moneda), 0);
   const deudas = deudaTarj + deudaPrest;
+  // lo que hay que pagar en los próximos resúmenes y préstamos que vencen en 31 días (sin las cuotas futuras)
+  const aPagarTarj = S.tarjetas.reduce((s, t) => s + resumenTarjeta(t).aPagarTot, 0), aPagarPrest = S.prestamos.filter(p => p.sentido === 'recibido' && p.saldo > 0 && dias(p.vence) <= 31).reduce((s, p) => s + toArs(p.saldo, p.moneda), 0);
   const mes = S.hoy.slice(0, 7), sm = statsMes(mes);
   const costoInv = invPlat.reduce((s, p) => s + p.costo, 0), valPos = invPlat.reduce((s, p) => s + p.val, 0);
-  return (calc._ult = { liquido, invertido, creditos, deudas, deudaTarj, deudaPrest, neto: liquido + invertido + creditos - deudas, mes, sm, egresos: sm.consumo + sm.otros, disponible: sm.ingresos - sm.consumo - sm.otros,
+  return (calc._ult = { liquido, invertido, creditos, deudas, deudaTarj, deudaPrest, aPagar: aPagarTarj + aPagarPrest, aPagarTarj, neto: liquido + invertido + creditos - deudas, mes, sm, egresos: sm.consumo + sm.otros, disponible: sm.ingresos - sm.consumo - sm.otros,
     invPlat, costoInv, valPos, resInv: valPos - costoInv, aportadoTotal: invPlat.reduce((s, p) => s + p.aportado, 0), aporteMes: invPlat.reduce((s, p) => s + p.aporteMes, 0) });
 }
 function avanceMeta(m) {
@@ -372,7 +378,7 @@ function vFinanzas(v, c) {
   const al = alertas(c).filter(a => a.uni === 'fin'), AV = avisosUI(al, 'fin');
   const rec = S.movs.filter(m => !['compra', 'venta'].includes(m.tipo)).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, 3);
   v.innerHTML = `<section class="hero fin ${AV.chip ? 'conaviso' : ''}"><div class="hero-top"><span>Dinero disponible</span><span class="hero-tools">${AV.chip}${ojo()}</span></div><a class="hero-main" href="#liquido" aria-label="Ver composición del dinero disponible"><span class="hero-amt">${money(c.liquido)}</span>${IC.flecha}</a>
-    <a class="hero-link" href="#deudas">Compromisos a pagar: <b>${money(c.deudas)}</b> ${IC.flecha}</a></section>
+    <a class="hero-link" href="#deudas">A pagar en los próximos resúmenes: <b>${money(c.aPagar)}</b> ${IC.flecha}</a></section>
   ${AV.strip}
   <div class="quick">${[['gasto', 'Gasto', 'gasto'], ['ingreso', 'Ingreso', 'ingreso'], ['transferencia', 'Transferir', 'transferir']].map(([k, t, i]) => `<button type="button" class="chipb" data-acc="${k}">${IC[i]}${t}</button>`).join('')}</div>
   ${S.modo === 'propio' && mesAlta() === c.mes && !S.movs.some(m => m.reclasif) ? `<button type="button" class="nstrip rc-strip" data-acc="reclasif">${IC.info}<span>${S.movs.some(m => m.reclasif) ? 'Capital inicial reclasificado: ' + money(S.movs.filter(m => m.reclasif).reduce((s2, m) => s2 + toArs(m.importe, m.moneda), 0)) : '¿Empezás a medir este mes? Convertí parte de tu capital inicial en ingreso (por ejemplo, el aguinaldo)'}</span><b class="iolgo">${S.movs.some(m => m.reclasif) ? 'Agregar' : 'Convertir'}</b></button>` : ''}
@@ -406,22 +412,29 @@ function vTarjetas(v) {
         <span class="bar lg"><i style="width:${Math.min(100, R.total + (R.totalUsd || 0) * (S.mep || 0) > 0 ? (R.pagado + (R.pagadoUsd || 0) * (S.mep || 0)) / (R.total + (R.totalUsd || 0) * (S.mep || 0)) * 100 : 100).toFixed(1)}%;background:var(--pos)"></i></span>
         <small class="muted">${esc(R.origen)} · saldo del resumen ${money(r.saldoRes)}${usdTxt(r.saldoResUsd)}</small></div>` : `<div class="resumen warnbox"><b>${IC.alerta} Falta cargar el resumen</b><small>El período cerró el ${fd(t.cierre)}. Cargalo para saber cuánto pagar.</small></div>`}
       <div class="rs-next"><span>${r.faltaCargar ? 'Consumos del período cerrado' : 'Próximo resumen estimado'}<small>cierre ${fd(t.cierre)}</small></span><b>${money(r.prox)}${r.proxUsd > 0.004 ? `<small>${money(r.proxUsd, 'USD')}</small>` : ''}</b></div>
-      ${r.cuotas.activas.length ? `<div class="rs-next rs-q"><span>Incluye cuotas del período<small>${r.cuotas.activas.length} compra${r.cuotas.activas.length > 1 ? 's' : ''} en cuotas</small></span><b>${money(r.cuotas.per)}${r.cuotas.perUsd > 0.004 ? `<small>${money(r.cuotas.perUsd, 'USD')}</small>` : ''}</b></div>
+      ${r.cuotas.subs.length ? `<div class="rs-next rs-q"><span>Incluye suscripciones<small>${r.cuotas.subs.length} por mes</small></span><b>${money(r.cuotas.subsPer)}${r.cuotas.subsPerUsd > 0.004 ? `<small>${money(r.cuotas.subsPerUsd, 'USD')}</small>` : ''}</b></div>` : ''}
+      ${r.cuotas.activas.length ? `<div class="rs-next rs-q"><span>Incluye cuotas del período<small>${r.cuotas.activas.length} compra${r.cuotas.activas.length > 1 ? 's' : ''} en cuotas</small></span><b>${money(r.cuotas.per - r.cuotas.subsPer)}${r.cuotas.perUsd - r.cuotas.subsPerUsd > 0.004 ? `<small>${money(r.cuotas.perUsd - r.cuotas.subsPerUsd, 'USD')}</small>` : ''}</b></div>
       <div class="rs-next rs-q"><span>Cuotas que faltan<small>entran una por mes en los próximos resúmenes</small></span><b>${money(r.cuotas.fut)}${r.cuotas.futUsd > 0.004 ? `<small>${money(r.cuotas.futUsd, 'USD')}</small>` : ''}</b></div>` : ''}
-      <div class="actions left"><button class="btn sm primary" type="button" data-acc="pagotarjeta" data-tarjeta="${t.id}" ${r.deudaTotal <= 0.004 ? 'disabled' : ''}>Pagar</button><button class="btn sm" type="button" data-acc="resumen" data-tarjeta="${t.id}" ${r.faltaCargar ? '' : 'disabled'} title="${r.faltaCargar ? '' : 'Disponible después del cierre'}">Cargar resumen</button><a class="btn sm" href="#tarjeta-${t.id}">Consumos</a></div>`); }).join('')}
+      <div class="actions left"><button class="btn sm" type="button" data-agt="${t.id}">${IC.plus}Agregar</button><button class="btn sm primary" type="button" data-acc="pagotarjeta" data-tarjeta="${t.id}" ${r.deudaTotal <= 0.004 ? 'disabled' : ''}>Pagar</button><button class="btn sm" type="button" data-acc="resumen" data-tarjeta="${t.id}" ${r.faltaCargar ? '' : 'disabled'} title="${r.faltaCargar ? '' : 'Disponible después del cierre'}">Cargar resumen</button><a class="btn sm" href="#tarjeta-${t.id}">Consumos</a></div>`); }).join('')}
   ${card(`<div class="row" style="border:0"><span class="ri n">${IC.link}</span><span class="rt"><b>Conexión con homebanking</b><small>No conectada. Hoy los resúmenes se cargan a mano; la app te recuerda hacerlo y te avisa antes del vencimiento.</small></span><button class="btn sm" type="button" id="btnHB">Ver cómo sería</button></div>`)}`;
+  $$('[data-agt]', v).forEach(b => b.addEventListener('click', () => fAgregarTarjeta(b.dataset.agt)));
   $('#btnHB').addEventListener('click', () => hoja(cab('Conexión bancaria (futura)', 'Simulación de la alternativa B') + `<ol class="steps"><li>Autorizás la conexión con tu banco desde su sitio (nunca se pide tu clave en la app).</li><li>La app recibe cierres, vencimientos, resúmenes y consumos.</li><li>Los consumos se concilian con los que ya registraste para no contarlos dos veces.</li><li>El resumen se carga solo; vos sólo confirmás el pago.</li></ol><p class="muted small">No se desarrolla en esta etapa. En el formulario “Cargar resumen” podés probar una importación simulada.</p><div class="actions"><button class="btn primary" type="button" data-cerrar>Entendido</button></div>`));
 }
 function vTarjeta(v, id) {
   const t = tarjeta(id); if (!t) return nf(v);
   const ms = S.movs.filter(m => m.tarjeta === id || m.destino === id).sort((a, b) => b.fecha.localeCompare(a.fecha));
   v.innerHTML = `<section class="hero fin sm"><div class="hero-top"><span>${esc(t.nombre)} · ${esc(t.emisor)}</span></div><div class="hero-amt">${deudaTxt(resumenTarjeta(t))}</div><div class="hero-var">A pagar · próximo cierre ${fd(t.cierre)}${(() => { const r = resumenTarjeta(t); return r.cuotas.fut + r.cuotas.futUsd > 0.004 ? ' · faltan ' + money(r.cuotas.fut) + (r.cuotas.futUsd > 0.004 ? ' + ' + money(r.cuotas.futUsd, 'USD') : '') + ' en cuotas' : ''; })()}</div></section>
+  <div class="quick"><button class="chipb" type="button" id="tjAg">${IC.plus}Agregar compra, cuotas o suscripción</button></div>
+  ${(() => { const q = cuotasTarjeta(t); return q.subs.length ? card(`<div class="ch"><h2>Suscripciones</h2><span class="muted small">${money(q.subsPer)}${q.subsPerUsd > 0.004 ? ' + ' + money(q.subsPerUsd, 'USD') : ''} por mes</span></div><div class="list">${q.subs.map(x => `<button type="button" class="row mv" data-sub="${esc(x.id)}"><span class="ri g">${IC.reloj}</span><span class="rt"><b>${esc(x.nombre)}</b><small>Todos los meses · ${esc(cat(x.cat).corto)}</small></span><span class="rv"><b>${money(x.monto, x.moneda)}</b></span></button>`).join('')}</div>`) : ''; })()}
   ${(() => { const q = cuotasTarjeta(t); return q.activas.length ? card(`<h2>Compras en cuotas</h2><div class="list">${q.activas.map(({ m, k, rest }) => `<button type="button" class="row mv" data-mov="${esc(m.id)}"><span class="ri g">${IC.tarjeta}</span><span class="rt"><b>${esc(m.desc)}</b><small>Cuota ${k} de ${m.cuotas} en este resumen · ${m.financ ? 'con interés' : 'sin interés'}</small><small class="mvmedio">Faltan ${rest} · ${money(m.consumo * rest, m.moneda)}</small></span><span class="rv"><b>${money(m.consumo, m.moneda)}</b></span></button>`).join('')}</div><p class="muted small">Cada cuota entra sola en el resumen que le corresponde, cuando cargás el resumen del período anterior.</p>`) : ''; })()}
-  ${card(`<p class="muted small" style="margin-top:0">Cada consumo cuenta como gasto el día de la compra; las compras en cuotas cuentan una cuota por mes. Pagar el resumen cancela la deuda y no vuelve a contarse como gasto.</p><h2>Consumos y pagos</h2><div class="list">${ms.slice(0, 3).map(movFila).join('') || '<p class="muted">Sin movimientos.</p>'}</div>${ms.length ? verTodos('movimientos?cuenta=' + id) : ''}`)}`;
+  ${card(`<p class="muted small" style="margin-top:0">Cada consumo cuenta como gasto el día de la compra; las compras en cuotas cuentan una cuota por mes. Pagar el resumen cancela la deuda y no vuelve a contarse como gasto.</p><h2>Consumos y pagos</h2><div class="list">${ms.slice(0, 3).map(movFila).join('') || '<p class="muted">Sin movimientos.</p>'}</div>${ms.length ? verTodos('movimientos?cuenta=' + id) : ''}`)}
+  ${card(`<div class="row" style="border:0"><span class="ri n">${IC.basura || IC.x}</span><span class="rt"><b>Vaciar la tarjeta</b><small>Borra todas sus compras, cuotas, suscripciones y el resumen, para cargar todo de nuevo.</small></span><button class="btn sm" type="button" id="tjVac">Vaciar</button></div>`)}`;
+  $('#tjAg', v).addEventListener('click', () => fAgregarTarjeta(id)); $('#tjVac', v).addEventListener('click', () => fVaciarTarjeta(id));
+  $$('[data-sub]', v).forEach(b => b.addEventListener('click', () => fSuscripcion(id, b.dataset.sub)));
 }
 function vDeudas(v, c) {
-  v.innerHTML = `<section class="hero fin sm"><div class="hero-top"><span>Compromisos a pagar</span></div><div class="hero-amt">${money(c.deudas)}</div><div class="hero-var">Separados de tu dinero disponible (${money(c.liquido)})</div></section>
-  ${card(`<div class="list">${S.tarjetas.map(t => { const r = resumenTarjeta(t); return fila('tarjetas', IC.tarjeta, esc(t.nombre + ' · ' + t.emisor), (r.deudaUsd > 0.004 ? `Pesos ${money(r.deuda)} · Dólares ${money(r.deudaUsd, 'USD')} · ` : '') + (t.resumen ? `vence ${fd(t.resumen.vence)}` : 'Falta cargar el resumen'), money(r.deudaTotal), 'deuda total'); }).join('')}
+  v.innerHTML = `<section class="hero fin sm"><div class="hero-top"><span>A pagar en los próximos resúmenes</span></div><div class="hero-amt">${money(c.aPagar)}</div><div class="hero-var">Deuda total, con las cuotas que faltan: ${money(c.deudas)}</div></section>
+  ${card(`<h2>Por tarjeta</h2><div class="list">${S.tarjetas.map(t => { const r = resumenTarjeta(t); return fila('tarjeta-' + t.id, IC.tarjeta, esc(t.nombre + ' · ' + t.emisor), (r.aPagarUsd > 0.004 ? `Pesos ${money(r.aPagar)} · Dólares ${money(r.aPagarUsd, 'USD')} · ` : '') + (r.cuotas.fut + r.cuotas.futUsd > 0.004 ? 'faltan ' + money(r.cuotas.fut) + (r.cuotas.futUsd > 0.004 ? ' + ' + money(r.cuotas.futUsd, 'USD') : '') + ' en cuotas' : 'sin cuotas pendientes'), money(r.aPagarTot), 'a pagar'); }).join('')}
     ${S.prestamos.filter(p => p.sentido === 'recibido' && p.saldo > 0).map(p => fila('prestamos', IC.prestamo, 'Préstamo de ' + esc(p.persona), 'Vence ' + fd(p.vence), money(p.saldo, p.moneda), '')).join('') || ''}</div>`)}`;
 }
 function vPrestamos(v, c) {
@@ -617,6 +630,63 @@ function pintarPlan(f, esTarjeta, mo) {
 // compra con tarjeta: ¿ya está dentro de un resumen cargado?
 const compraCerrada = (m) => { const t = tarjeta(m.tarjeta); return !!(t && t.resumen && t.resumen.cierre && String(m.fecha).slice(0, 10) <= t.resumen.cierre); };
 function ajustarDeudaCompra(m, delta) { const t = tarjeta(m.tarjeta); if (!t || compraCerrada(m) || !delta) return; if (m.moneda === 'USD') t.abiertoUsd = Math.round(((t.abiertoUsd || 0) + delta) * 100) / 100; else t.abierto = Math.round((t.abierto + delta) * 100) / 100; }
+function fAgregarTarjeta(tid) {
+  const t = tarjeta(tid) || S.tarjetas[0]; if (!t) return;
+  const ops = [['nueva', IC.gasto, 'Compra nueva', 'Un pago o en cuotas, hecha hoy o hace poco'], ['previa', IC.tarjeta, 'Compra en cuotas que ya venías pagando', 'Decís en cuántas cuotas fue y cuántas pagaste: Neto arma las que faltan'], ['sub', IC.reloj, 'Suscripción o débito mensual', 'Netflix, Spotify, Claude, gimnasio… se suma sola a cada resumen']];
+  hoja(cab('Agregar a ' + t.nombre, t.emisor) + `<div class="tipos tipos1">${ops.map(([k, ic, ti, su]) => `<button type="button" data-ag="${k}"><span class="ti">${ic}</span><span class="tt"><b>${ti}</b><small>${su}</small></span></button>`).join('')}</div>`, (h) => {
+    $$('[data-ag]', h).forEach(b => b.addEventListener('click', () => { const k = b.dataset.ag; cerrarHoja(); setTimeout(() => k === 'nueva' ? fGasto({ cuenta: t.id }) : k === 'previa' ? fCuotasPrevias(t.id) : fSuscripcion(t.id), 60); })); });
+}
+function fCuotasPrevias(tid) {
+  const t0 = tarjeta(tid);
+  const f = form({ titulo: 'Compra en cuotas que ya venías pagando', sub: 'Se cargan solo las cuotas que faltan', fin: (r) => { toast(r.titulo); render(); },
+    campos: `<label>Descripción<input name="desc" placeholder="Ej.: Gasificadora, heladera…" required></label>
+      <div class="two"><label>Tarjeta<select name="tarjeta">${S.tarjetas.map(t => `<option value="${t.id}" ${t.id === tid ? 'selected' : ''}>${esc(t.nombre + ' ' + t.emisor)}</option>`).join('')}</select></label><label>Moneda<select name="moneda"><option value="ARS">Pesos</option><option value="USD">Dólares</option></select></label></div>
+      <label>Categoría<select name="cat">${S.categorias.map(c => `<option value="${c.id}" ${c.id === 'compras' ? 'selected' : ''}>${esc(c.corto)}</option>`).join('')}</select></label>
+      <label>¿Qué monto conocés?<select name="modo" data-redraw><option value="cuota">Valor de cada cuota</option><option value="total">Precio total</option></select></label>
+      <p class="muted small" style="margin:-6px 0 10px">El valor de la cuota es el que figura en tu resumen.</p>
+      <label class="big"><span class="cp-lab">Valor de cada cuota</span><input name="importe" inputmode="decimal" placeholder="$ 0" required></label>
+      ${cuotasCampos({ n: 6 })}
+      <label>Cuotas que ya pagaste<select name="pagadas" data-redraw>${Array.from({ length: 36 }, (_, i) => `<option value="${i}">${i === 0 ? 'Ninguna todavía' : i + (i === 1 ? ' cuota' : ' cuotas')}</option>`).join('')}</select></label>
+      <div class="cprev muted small"></div>`,
+    validar: (x) => { const e = [], n = +x.cuotas || 1, pg = +x.pagadas || 0; if (!x.desc.trim()) e.push({ t: 'Poné una descripción.' }); if (!(num(x.importe) > 0)) e.push({ t: 'Ingresá el monto.' }); if (n < 2) e.push({ t: 'Elegí en cuántas cuotas se financió (2 o más).' }); if (pg >= n) e.push({ t: 'Las cuotas pagadas tienen que ser menos que el total.' }); if (x.modo === 'total' && x.conint && !(num(x.tasa) > 0)) e.push({ t: 'Ingresá la tasa de interés, o apagá «Con interés».' }); return e; },
+    efecto: (x) => { const P = planPrevia(x), t = tarjeta(x.tarjeta); return t ? `${esc(t.nombre)}: en el próximo resumen entra la cuota ${P.pg + 1} de ${P.n} (${money(P.cuota, x.moneda)}) · después faltan ${P.n - P.pg - 1} (${money(P.cuota * (P.n - P.pg - 1), x.moneda)}) · gasto de este mes +${money(P.cuota, x.moneda)}` : ''; },
+    aplicar: (x) => { const P = planPrevia(x), m = { id: nuevoId(), fecha: ahora(), tipo: 'gasto', desc: x.desc.trim(), cat: x.cat, importe: P.total, moneda: x.moneda, consumo: P.cuota, tarjeta: x.tarjeta, cuotas: P.n, cuotasPrevias: P.pg, cuotaDin: true, previa: true, sinInteres: !P.financ };
+      if (P.financ) m.financ = P.financ; S.movs.push(m); return { id: m.id, titulo: 'Compra en cuotas cargada' }; } });
+  const upd = () => { const x = Object.fromEntries(new FormData(f)), n = +x.cuotas || 1;
+    $('.cp-lab', f).textContent = x.modo === 'total' ? 'Precio total de la compra' : 'Valor de cada cuota';
+    const sel = $('[name=pagadas]', f); [...sel.options].forEach(o => { o.hidden = +o.value >= n; }); if (+sel.value >= n) sel.value = String(Math.max(0, n - 1));
+    if (x.modo === 'total') pintarPlan(f, () => true, () => x.moneda); else { $('.cint', f).hidden = true; $('.cint-d', f).hidden = true; $('.cplan', f).hidden = true; }
+    const P = planPrevia(Object.fromEntries(new FormData(f))); $('.cprev', f).innerHTML = P.cuota > 0 && P.n > 1 ? `Cuota ${money(P.cuota, x.moneda)} · pagadas ${P.pg} de ${P.n} · <b>faltan ${P.n - P.pg}</b> (${money(P.cuota * (P.n - P.pg), x.moneda)}, contando la del próximo resumen)` : ''; };
+  f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
+}
+function planPrevia(x) {
+  const n = Math.max(1, +x.cuotas || 1), pg = Math.min(n - 1, +x.pagadas || 0);
+  if (x.modo === 'total') { const P = planCuotas(x); return { n, pg, cuota: P.cuota, total: P.total, financ: P.con && P.interes > 0 ? { precio: P.imp, tasa: P.tasa, tipo: P.tipo, monto: P.interes } : null }; }
+  const c = num(x.importe) || 0; return { n, pg, cuota: Math.round(c * 100) / 100, total: Math.round(c * n * 100) / 100, financ: null };
+}
+function fSuscripcion(tid, sid) {
+  S.suscripciones = S.suscripciones || []; const x0 = S.suscripciones.find(y => y.id === sid);
+  const f = form({ titulo: x0 ? 'Suscripción: ' + x0.nombre : 'Suscripción o débito mensual', sub: 'Se suma sola a cada resumen de la tarjeta', fin: (r) => { toast(r.titulo); render(); },
+    campos: `<label>Nombre<input name="nombre" placeholder="Ej.: Netflix, Spotify, Claude" value="${esc(x0?.nombre || '')}" required></label>
+      <div class="two"><label class="big">Monto por mes<input name="monto" inputmode="decimal" placeholder="0" value="${x0 ? String(x0.monto).replace('.', ',') : ''}" required></label><label>Moneda<select name="moneda"><option value="ARS">Pesos</option><option value="USD" ${x0?.moneda === 'USD' ? 'selected' : ''}>Dólares</option></select></label></div>
+      <div class="two"><label>Tarjeta<select name="tarjeta">${S.tarjetas.map(t => `<option value="${t.id}" ${t.id === (x0?.tarjeta || tid) ? 'selected' : ''}>${esc(t.nombre + ' ' + t.emisor)}</option>`).join('')}</select></label><label>Categoría<select name="cat">${S.categorias.map(c => `<option value="${c.id}" ${c.id === (x0?.cat || (S.categorias.some(y => y.id === 'servicios') ? 'servicios' : '')) ? 'selected' : ''}>${esc(c.corto)}</option>`).join('')}</select></label></div>
+      <p class="muted small" style="margin:0">Si el precio cambia, editala y poné el monto nuevo. Los servicios en dólares se cobran en el resumen en dólares.</p>
+      ${x0 ? '<label class="tgl"><input type="checkbox" name="baja"><span class="tgl-ui" aria-hidden="true"></span><span class="tgl-t"><b>Dar de baja</b><small class="tgl-off">Deja de sumarse desde el próximo resumen</small><small class="tgl-on">No se suma más desde el próximo resumen</small></span></label>' : ''}`,
+    validar: (x) => { const e = []; if (!x.baja) { if (!x.nombre.trim()) e.push({ t: 'Poné el nombre.' }); if (!(num(x.monto) > 0)) e.push({ t: 'Ingresá el monto por mes.' }); } return e; },
+    efecto: (x) => x.baja ? `${esc(x0.nombre)} se da de baja: deja de sumarse a la tarjeta` : `${esc(x.nombre || 'La suscripción')} suma ${money(num(x.monto) || 0, x.moneda)} a cada resumen de ${esc(tarjeta(x.tarjeta)?.nombre || '')} y cuenta como gasto cada mes`,
+    aplicar: (x) => { if (x0 && x.baja) { x0.hasta = S.hoy.slice(0, 7); return { id: null, titulo: 'Suscripción dada de baja' }; }
+      const d = { nombre: x.nombre.trim(), monto: num(x.monto), moneda: x.moneda, tarjeta: x.tarjeta, cat: x.cat };
+      if (x0) Object.assign(x0, d); else S.suscripciones.push({ id: 's' + uid(), desde: S.hoy.slice(0, 7), ...d }); return { id: null, titulo: x0 ? 'Suscripción actualizada' : 'Suscripción agregada' }; } });
+}
+function fVaciarTarjeta(tid) {
+  const t = tarjeta(tid); if (!t) return; const ms = S.movs.filter(m => m.tarjeta === t.id && (m.tipo === 'gasto' || m.tipo === 'cargo-tarjeta')), subs = subsDe(t), r = resumenTarjeta(t);
+  form({ titulo: 'Vaciar ' + t.nombre, sub: 'Para volver a cargar todo desde cero', fin: (x) => { toast(x.titulo); render(); },
+    campos: `<div class="cfg-why">${IC.alerta || IC.info}<span>Se borran <b>${ms.length} compra${ms.length === 1 ? '' : 's'}</b> y cargos de esta tarjeta${subs.length ? `, <b>${subs.length} suscripción${subs.length === 1 ? '' : 'es'}</b>` : ''} y el resumen cargado. La tarjeta queda en $ 0 (hoy: a pagar ${money(r.aPagarTot)}, deuda total ${money(r.deudaTotal)}). Esas compras también salen del análisis de gastos. Los pagos que hiciste desde tus cuentas no se tocan. No se puede deshacer.</span></div>
+      <label class="tgl"><input type="checkbox" name="ok"><span class="tgl-ui" aria-hidden="true"></span><span class="tgl-t"><b>Sí, quiero vaciar la tarjeta</b><small class="tgl-off">Activalo para confirmar</small><small class="tgl-on">Listo para confirmar</small></span></label>`,
+    validar: (x) => x.ok ? [] : [{ t: 'Activá la confirmación para vaciar la tarjeta.' }],
+    efecto: () => `${esc(t.nombre)} queda en $ 0 · después cargás de nuevo tus compras, cuotas y suscripciones`,
+    aplicar: () => { const ids = new Set(ms.map(m => m.id)); S.movs = S.movs.filter(m => !ids.has(m.id)); S.suscripciones = (S.suscripciones || []).filter(x => x.tarjeta !== t.id); t.abierto = 0; t.abiertoUsd = 0; t.resumen = null; return { id: null, titulo: t.nombre + ' vaciada' }; } });
+}
 function fCorregirCompra(id) {
   const m = S.movs.find(x => x.id === id); if (!m) return; const t = tarjeta(m.tarjeta), cerr = compraCerrada(m), mo = m.moneda;
   const v = { n: m.cuotas || 1, con: !!m.financ, tasa: m.financ?.tasa, tipo: m.financ?.tipo }, precio0 = m.financ ? m.financ.precio : m.importe;
@@ -768,7 +838,7 @@ function detalleMov(id) {
   hoja(cab(esc(m.desc), esc(e.etq)) + `<dl class="dl">${it('Fecha y hora', esc(fdt(m.fecha)))}${it('Importe', money(m.tipo === 'cargo-tarjeta' ? m.otros : m.importe, m.moneda))}
     ${m.recibido != null && (m.tipo === 'cambio' || m.recibido !== m.importe) ? it('Llegó', money(m.recibido, monDest)) : ''}${m.tc ? it('Tipo de cambio implícito', '$ ' + nf2.format(m.tc)) : ''}${m.difCambio ? it('Efecto en el patrimonio', money(m.difCambio, 'ARS', true)) : ''}
     ${m.difCanje ? it('Diferencia registrada', money(m.difCanje, m.moneda, true)) : ''}${m.billetes ? it('Billetes', esc(`${m.billetes.da || '—'} → ${m.billetes.re || '—'}`)) : ''}
-    ${m.consumo || m.otros ? it('Medio de pago', esc(medioDe(m))) : ''}${it(m.destino ? 'Origen → destino' : 'Cuenta o tarjeta', esc(e.medio))}${m.cuotas > 1 ? it('Cuotas', m.cuotas + ' de ' + money(m.consumo, m.moneda) + (m.cuotaDin && tarjeta(m.tarjeta) ? (() => { const k = cuotaEnPeriodo(m, tarjeta(m.tarjeta)); return k > m.cuotas ? ' · terminada' : ' · en este resumen va la ' + k + '.ª, faltan ' + (m.cuotas - k); })() : '')) : ''}${m.cuotas > 1 ? it('Interés', m.financ ? `${m.financ.tipo === 'tna' ? 'TNA' : 'Recargo'} ${String(m.financ.tasa).replace('.', ',')}% · precio ${money(m.financ.precio, m.moneda)} · intereses ${money(m.financ.monto, m.moneda)}` : 'Sin interés') : ''}${m.cant ? it('Cantidad', nfq.format(m.cant)) : ''}${m.comision ? it('Comisión', money(m.comision, m.moneda)) : ''}
+    ${m.consumo || m.otros ? it('Medio de pago', esc(medioDe(m))) : ''}${it(m.destino ? 'Origen → destino' : 'Cuenta o tarjeta', esc(e.medio))}${m.cuotas > 1 ? it('Cuotas', m.cuotas + ' de ' + money(m.consumo, m.moneda) + (m.cuotaDin && tarjeta(m.tarjeta) ? (() => { const k = cuotaEnPeriodo(m, tarjeta(m.tarjeta)); return (m.previa ? ' · cargada con ' + m.cuotasPrevias + ' ya pagadas' : '') + (k > m.cuotas ? ' · terminada' : ' · en este resumen va la ' + k + '.ª, faltan ' + (m.cuotas - k)); })() : '')) : ''}${m.cuotas > 1 ? it('Interés', m.financ ? `${m.financ.tipo === 'tna' ? 'TNA' : 'Recargo'} ${String(m.financ.tasa).replace('.', ',')}% · precio ${money(m.financ.precio, m.moneda)} · intereses ${money(m.financ.monto, m.moneda)}` : 'Sin interés') : ''}${m.cant ? it('Cantidad', nfq.format(m.cant)) : ''}${m.comision ? it('Comisión', money(m.comision, m.moneda)) : ''}
     ${m.realizado != null ? it('Resultado realizado', money(m.realizado, m.moneda, true)) : ''}${m.aporte ? it('Aporte a inversiones', money(m.aporte)) : ''}${m.interes ? it('De eso, interés', money(m.interes)) : ''}</dl>
     ${m.nota ? `<div class="notabox">${IC.nota}<div><small>Comentario</small><p>${esc(m.nota)}</p></div></div>` : ''}
     ${m.cat ? `<div class="catsel"><label>Categoría<select id="dmCat">${S.categorias.map(x => `<option value="${x.id}" ${x.id === m.cat ? 'selected' : ''}>${esc(x.corto)}</option>`).join('')}</select></label><button class="btn sm" type="button" id="dmGuardar" disabled>Cambiar categoría</button></div>` : ''}
@@ -952,7 +1022,7 @@ function fResumen(d) {
     campos: `<label>Período<input name="periodo" value="${MESL[+t.cierre.slice(5, 7) - 1].replace(/^./, c => c.toUpperCase())} ${t.cierre.slice(0, 4)}"></label>
       <div class="two"><label class="big">Total en pesos<input name="total" inputmode="decimal" placeholder="$ 0" required></label><label class="big">Total en dólares<input name="totalUsd" inputmode="decimal" placeholder="US$ 0"></label></div><label>Pago mínimo <span class="opc">(en pesos)</span><input name="minimo" inputmode="decimal" placeholder="$ 0"></label>
       <label>Vencimiento<input type="date" name="vence" value="${t.vence}" required></label><input type="hidden" name="origen" value="Carga manual">
-      <p class="muted small">Registrado para este período: <b>${money(t.abierto + cuotasTarjeta(t).per)}${usdTxt((t.abiertoUsd || 0) + cuotasTarjeta(t).perUsd)}</b>${cuotasTarjeta(t).activas.length ? ` (incluye ${cuotasTarjeta(t).activas.length} cuota${cuotasTarjeta(t).activas.length > 1 ? 's' : ''} de compras en cuotas)` : ''}.</p>`,
+      <p class="muted small">Registrado para este período: <b>${money(t.abierto + cuotasTarjeta(t).per)}${usdTxt((t.abiertoUsd || 0) + cuotasTarjeta(t).perUsd)}</b>${(() => { const q = cuotasTarjeta(t), z = []; if (q.activas.length) z.push(q.activas.length + ' cuota' + (q.activas.length > 1 ? 's' : '') + ' de compras en cuotas'); if (q.subs.length) z.push(q.subs.length + ' suscripción' + (q.subs.length > 1 ? 'es' : '')); return z.length ? ' (incluye ' + z.join(' y ') + ')' : ''; })()}.</p>`,
     validar: (x) => { const e = [], tot = num(x.total), mi = num(x.minimo); if (!(tot >= 0) || x.total === '') e.push({ t: 'Ingresá el total del resumen.' }); if (mi > tot) e.push({ t: 'El mínimo no puede superar el total.' }); if (t.resumen && t.resumen.pagado < t.resumen.total - 0.004) e.push({ t: 'El resumen anterior tiene saldo impago: quedará sumado a la deuda.', aviso: true }); return e; },
     efecto: (x) => { const q = cuotasTarjeta(t), tot = num(x.total), dif = tot - t.abierto - q.per, tu = num(x.totalUsd) || 0, du = tu - (t.abiertoUsd || 0) - q.perUsd; return `deuda a pagar ${money(tot)}${usdTxt(tu)} · ${du > 0.004 ? `en dólares, ${money(du, 'USD')} más que lo registrado (se toma como otros egresos) · ` : du < -0.004 ? `en dólares, ${money(-du, 'USD')} menos que lo registrado (bonificación) · ` : ''}${Math.abs(dif) < 0.5 ? 'coincide con tus consumos registrados' : dif > 0 ? `${money(dif)} más que lo registrado: se toma como otros egresos (intereses, impuestos o consumos sin cargar)` : `${money(-dif)} menos que lo registrado: se toma como bonificación`} · tus consumos no se cuentan dos veces`; },
     aplicar: (x) => { const q = cuotasTarjeta(t), tot = num(x.total), dif = tot - t.abierto - q.per, previo = t.resumen ? Math.max(0, t.resumen.total - t.resumen.pagado) : 0, id = nuevoId();
