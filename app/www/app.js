@@ -581,6 +581,39 @@ function planCuotas(x) {
   if (con && tasa > 0) { if (tipo === 'recargo') total = imp * (1 + tasa / 100); else { const i = tasa / 100 / 12; total = n * imp * i / (1 - Math.pow(1 + i, -n)); } }
   total = Math.round(total * 100) / 100; return { imp, n, con, tasa, tipo, total, cuota: Math.round(total / n * 100) / 100, interes: Math.round((total - imp) * 100) / 100 };
 }
+const cuotasCampos = (v = {}) => `<label class="cuotas">Cuotas<select name="cuotas" data-redraw>${Array.from({ length: 36 }, (_, i) => i + 1).map(n => `<option value="${n}" ${(v.n || 1) === n ? 'selected' : ''}>${n === 1 ? '1 pago' : n + ' cuotas'}</option>`).join('')}</select></label>
+  <div class="cint" hidden><label class="tgl"><input type="checkbox" name="conint" data-redraw ${v.con ? 'checked' : ''}><span class="tgl-ui" aria-hidden="true"></span><span class="tgl-t"><b>Con interés</b><small class="tgl-off">Apagado: la compra es sin interés</small><small class="tgl-on">Ingresá la tasa y te muestro cuánto pagás</small></span></label></div>
+  <div class="cint-d" hidden><div class="two"><label>Tasa (%)<input name="tasa" inputmode="decimal" placeholder="Ej.: 25" value="${v.tasa ? String(v.tasa).replace('.', ',') : ''}"></label><label>Tipo de tasa<select name="tipotasa"><option value="recargo">Recargo total</option><option value="tna" ${v.tipo === 'tna' ? 'selected' : ''}>TNA anual</option></select></label></div></div>
+  <div class="cplan" hidden></div>`;
+function pintarPlan(f, esTarjeta, mo) {
+  const x = Object.fromEntries(new FormData(f)), P = planCuotas(x), box = $('.cplan', f), on = esTarjeta(x);
+  $('.cint', f).hidden = !on || P.n < 2; $('.cint-d', f).hidden = !on || P.n < 2 || !P.con; box.hidden = !on || P.n < 2 || !(P.imp > 0);
+  if (!box.hidden) box.innerHTML = `<div class="cp-k"><span><small>${P.n} cuotas de</small><b>${money(P.cuota, mo(x))}</b></span><span><small>Total a pagar</small><b>${money(P.total, mo(x))}</b></span><span><small>${P.con ? 'Intereses' : 'Interés'}</small><b class="${P.interes > 0 ? 'neg' : 'pos'}">${P.con ? (P.tasa > 0 ? '+' + money(P.interes, mo(x)) + ' (' + pct(P.interes / P.imp, 1) + ')' : 'Ingresá la tasa') : 'Sin interés'}</b></span></div>${P.con && P.tipo === 'tna' && P.tasa > 0 ? '<small class="muted">Con TNA se calcula como un préstamo en cuotas iguales (sistema francés), sin IVA ni otros cargos.</small>' : ''}`;
+}
+// compra con tarjeta: ¿ya está dentro de un resumen cargado?
+const compraCerrada = (m) => { const t = tarjeta(m.tarjeta); return !!(t && t.resumen && t.resumen.cierre && String(m.fecha).slice(0, 10) <= t.resumen.cierre); };
+function ajustarDeudaCompra(m, delta) { const t = tarjeta(m.tarjeta); if (!t || compraCerrada(m) || !delta) return; if (m.moneda === 'USD') t.abiertoUsd = Math.round(((t.abiertoUsd || 0) + delta) * 100) / 100; else t.abierto = Math.round((t.abierto + delta) * 100) / 100; }
+function fCorregirCompra(id) {
+  const m = S.movs.find(x => x.id === id); if (!m) return; const t = tarjeta(m.tarjeta), cerr = compraCerrada(m), mo = m.moneda;
+  const v = { n: m.cuotas || 1, con: !!m.financ, tasa: m.financ?.tasa, tipo: m.financ?.tipo }, precio0 = m.financ ? m.financ.precio : m.importe;
+  const f = form({ titulo: 'Corregir compra', sub: esc(m.desc) + ' · ' + esc(t ? t.nombre + ' ' + t.emisor : 'tarjeta'), fin: (r) => { toast(r.titulo); render(); },
+    campos: `<label class="big">Precio de la compra<input name="importe" inputmode="decimal" value="${String(precio0).replace('.', ',')}" required></label>${cuotasCampos(v)}
+      ${cerr ? `<div class="cfg-why">${IC.info}<span>Esta compra ya está dentro del resumen que cargaste (cierre ${fd(t.resumen.cierre)}). Se corrige el gasto; la deuda queda como la informó el banco.</span></div>` : ''}`,
+    validar: (x) => { const e = []; if (!(num(x.importe) > 0)) e.push({ t: 'Ingresá el precio de la compra.' }); if ((+x.cuotas || 1) > 1 && x.conint && !(num(x.tasa) > 0)) e.push({ t: 'Ingresá la tasa de interés, o apagá «Con interés».' }); return e; },
+    efecto: (x) => { const P = planCuotas(x), d = P.total - m.importe; return `${P.n > 1 ? P.n + ' cuotas de ' + money(P.cuota, mo) + (P.con ? ' con interés' : ' sin interés') : '1 pago'} · gasto del mes ${money(m.consumo, mo)} → ${money(P.cuota, mo)}${cerr ? '' : Math.abs(d) >= 0.01 ? ` · deuda de ${esc(t.nombre)} ${d > 0 ? '+' : '−'}${money(Math.abs(d), mo)}` : ' · la deuda no cambia'}`; },
+    aplicar: (x) => { const P = planCuotas(x), d = Math.round((P.total - m.importe) * 100) / 100; ajustarDeudaCompra(m, d);
+      m.importe = P.total; m.consumo = Math.round(P.total / P.n * 100) / 100; if (P.n > 1) { m.cuotas = P.n; m.sinInteres = !(P.con && P.interes > 0); } else { delete m.cuotas; delete m.sinInteres; }
+      if (P.n > 1 && P.con && P.interes > 0) m.financ = { precio: P.imp, tasa: P.tasa, tipo: P.tipo, monto: P.interes }; else delete m.financ;
+      m.corregido = hoyISO(); return { id: m.id, titulo: 'Compra corregida' }; } });
+  const upd = () => pintarPlan(f, () => true, () => mo); f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
+}
+function fAnularCompra(id) {
+  const m = S.movs.find(x => x.id === id); if (!m) return; const t = tarjeta(m.tarjeta), cerr = compraCerrada(m);
+  form({ titulo: 'Anular compra', sub: esc(m.desc) + ' · ' + money(m.importe, m.moneda), fin: (r) => { toast(r.titulo); render(); },
+    campos: `<div class="cfg-why">${IC.alerta || IC.info}<span>Se borra el gasto${m.cuotas > 1 ? ' y todas sus cuotas' : ''}. ${cerr ? `Como ya está dentro del resumen cargado (cierre ${fd(t.resumen.cierre)}), la deuda de la tarjeta queda como la informó el banco.` : `La deuda de ${esc(t ? t.nombre : 'la tarjeta')} baja ${money(m.importe, m.moneda)}.`} No se puede deshacer.</span></div>`,
+    validar: () => [], efecto: () => `${esc(m.desc)} se elimina${cerr ? '' : ` · deuda de ${esc(t ? t.nombre : 'la tarjeta')} −${money(m.importe, m.moneda)}`}`,
+    aplicar: () => { ajustarDeudaCompra(m, -m.importe); S.movs = S.movs.filter(x => x !== m); return { id: null, titulo: 'Compra anulada' }; } });
+}
 const gMon = (x) => { const t = tarjeta(x.medio); if (t) return x.gmon === 'USD' ? 'USD' : 'ARS'; const c = cuenta(x.medio); return c ? c.moneda : 'ARS'; };
 function fGasto(d) {
   const medio = d.cuenta || 'mp';
@@ -590,10 +623,7 @@ function fGasto(d) {
       <label>Categoría<select name="cat">${S.categorias.map(x => `<option value="${x.id}">${x.corto}</option>`).join('')}</select></label>
       <label>Medio de pago<select name="medio" data-redraw><optgroup label="Cuentas">${optsFin(medio, c => c.moneda === 'ARS' || c.moneda === 'USD')}</optgroup><optgroup label="Tarjetas de crédito">${S.tarjetas.map(t => `<option value="${t.id}" ${medio === t.id ? 'selected' : ''}>${esc(t.nombre + ' ' + t.emisor)}</option>`).join('')}</optgroup></select></label>
       <label class="gmon" ${tarjeta(medio) ? '' : 'hidden'}>Moneda del consumo<select name="gmon" data-redraw><option value="ARS">Pesos</option><option value="USD">Dólares (ej.: Netflix, compras en el exterior)</option></select></label>
-      <label class="cuotas" ${tarjeta(medio) ? '' : 'hidden'}>Cuotas<select name="cuotas" data-redraw>${Array.from({ length: 36 }, (_, i) => i + 1).map(n => `<option value="${n}">${n === 1 ? '1 pago' : n + ' cuotas'}</option>`).join('')}</select></label>
-      <div class="cint" hidden><label class="tgl"><input type="checkbox" name="conint" data-redraw><span class="tgl-ui" aria-hidden="true"></span><span class="tgl-t"><b>Con interés</b><small class="tgl-off">Apagado: la compra es sin interés</small><small class="tgl-on">Ingresá la tasa y te muestro cuánto pagás</small></span></label></div>
-      <div class="cint-d" hidden><div class="two"><label>Tasa (%)<input name="tasa" inputmode="decimal" placeholder="Ej.: 25"></label><label>Tipo de tasa<select name="tipotasa"><option value="recargo">Recargo total</option><option value="tna">TNA anual</option></select></label></div></div>
-      <div class="cplan" hidden></div>
+      <div class="cuotasw" ${tarjeta(medio) ? '' : 'hidden'}>${cuotasCampos()}</div>
       <label class="forma" ${cuenta(medio) && cuenta(medio).entidad === 'banco' ? '' : 'hidden'}>Forma de pago<select name="forma"><option>Débito</option><option>Transferencia</option></select></label>${fechaCampo()}`,
     validar: (x) => { const e = [], imp = num(x.importe); if (!(imp > 0)) e.push({ t: 'Ingresá un importe mayor a cero.' }); if (tarjeta(x.medio) && (+x.cuotas || 1) > 1 && x.conint && !(num(x.tasa) > 0)) e.push({ t: 'Ingresá la tasa de interés, o apagá «Con interés» si es sin interés.' }); const c = cuenta(x.medio); if (c && imp > c.saldo) e.push({ t: 'Supera el saldo de ' + nombreDe(c.id) + '. Podés guardarlo igual.', aviso: true }); return e; },
     efecto: (x) => { const imp = num(x.importe), t = tarjeta(x.medio), mo = gMon(x), P = planCuotas(x), cq = P.n; const us = mo === 'USD' && S.mep ? ` (≈ ${money(toArs(P.total, 'USD'))})` : ''; return t ? `gasto del mes +${money(P.cuota, mo)}${cq > 1 ? ' (1.ª de ' + cq + ' cuotas' + (P.con ? ', con interés' : ' sin interés') + ')' : ''}${us} · deuda de ${esc(t.nombre)} +${money(P.total, mo)} · tu dinero disponible no cambia` : `${esc(nombreDe(x.medio))} −${money(imp, mo)} · gasto del mes +${money(imp, mo)}${us}`; },
@@ -601,11 +631,9 @@ function fGasto(d) {
       if (t && P.con && P.interes > 0) m.financ = { precio: P.imp, tasa: P.tasa, tipo: P.tipo, monto: P.interes };
       if (t) { if (mo === 'USD') t.abiertoUsd = Math.round(((t.abiertoUsd || 0) + imp) * 100) / 100; else t.abierto += imp; m.tarjeta = t.id; if (cq > 1) { m.cuotas = cq; m.sinInteres = !m.financ; } } else { cuenta(x.medio).saldo -= imp; m.cuenta = x.medio; if (cuenta(x.medio).entidad === 'banco') m.medio = x.forma; }
       S.movs.push(m); return { id: m.id, titulo: 'Gasto registrado', efecto: `${esc(m.desc)} por ${money(imp, mo)}. ${t ? 'Se sumó a la deuda de la tarjeta; se paga con el resumen.' : 'Se descontó de ' + esc(nombreDe(m.cuenta)) + '.'}` }; } });
-  const plan = () => { const x = Object.fromEntries(new FormData(f)), t = tarjeta(x.medio), P = planCuotas(x), mo = gMon(x), box = $('.cplan', f);
-    $('.cint', f).hidden = !t || P.n < 2; $('.cint-d', f).hidden = !t || P.n < 2 || !P.con; box.hidden = !t || P.n < 2 || !(P.imp > 0);
-    if (!box.hidden) box.innerHTML = `<div class="cp-k"><span><small>${P.n} cuotas de</small><b>${money(P.cuota, mo)}</b></span><span><small>Total a pagar</small><b>${money(P.total, mo)}</b></span><span><small>${P.con ? 'Intereses' : 'Interés'}</small><b class="${P.interes > 0 ? 'neg' : 'pos'}">${P.con ? (P.tasa > 0 ? '+' + money(P.interes, mo) + ' (' + pct(P.interes / P.imp, 1) + ')' : 'Ingresá la tasa') : 'Sin interés'}</b></span></div>${P.con && P.tipo === 'tna' && P.tasa > 0 ? '<small class="muted">Con TNA se calcula como un préstamo en cuotas iguales (sistema francés), sin IVA ni otros cargos.</small>' : ''}`; };
+  const plan = () => pintarPlan(f, (x) => !!tarjeta(x.medio), gMon);
   f.addEventListener('input', plan); f.addEventListener('change', plan);
-  f._redraw = (x) => { const t = tarjeta(x.medio); $('.cuotas', f).hidden = !t; $('.gmon', f).hidden = !t; plan(); $('.forma', f).hidden = !(cuenta(x.medio) && cuenta(x.medio).entidad === 'banco');
+  f._redraw = (x) => { const t = tarjeta(x.medio); $('.cuotasw', f).hidden = !t; $('.gmon', f).hidden = !t; plan(); $('.forma', f).hidden = !(cuenta(x.medio) && cuenta(x.medio).entidad === 'banco');
     const mo = gMon(x), i = $('[name=importe]', f); if (i) i.placeholder = mo === 'USD' ? 'US$ 0' : '$ 0'; };
 }
 function fIngreso(d) {
@@ -720,8 +748,10 @@ function detalleMov(id) {
     ${m.cat ? `<div class="catsel"><label>Categoría<select id="dmCat">${S.categorias.map(x => `<option value="${x.id}" ${x.id === m.cat ? 'selected' : ''}>${esc(x.corto)}</option>`).join('')}</select></label><button class="btn sm" type="button" id="dmGuardar" disabled>Cambiar categoría</button></div>` : ''}
     ${m.tipo === 'venta' ? `<div class="cfg-why">${IC.info}<span>¿La cargaste por error? <b>Anular</b> borra esta venta y saca del disponible de ${esc(plat(m.plat)?.nombre || 'la plataforma')} la plata que había sumado.</span></div>` : ''}
     ${m.reclasif ? `<div class="cfg-why">${IC.info}<span>Reclasificación de capital inicial: cuenta como ingreso del mes pero no movió plata. Deshacerla solo la saca de los ingresos.</span></div>` : ''}
-    <div class="actions">${m.tipo === 'venta' ? '<button class="btn" type="button" id="dmAnular">Anular esta venta</button>' : ''}${m.reclasif ? '<button class="btn" type="button" id="dmDeshacer">Deshacer</button>' : ''}<button class="btn primary" type="button" data-cerrar>Cerrar</button></div>`, (s) => {
+    ${m.tipo === 'gasto' && m.tarjeta ? `<div class="cfg-why">${IC.info}<span>¿Te equivocaste en las cuotas, el interés o el precio? Podés <b>corregir</b> la compra o <b>anularla</b>.</span></div>` : ''}
+    <div class="actions">${m.tipo === 'gasto' && m.tarjeta ? '<button class="btn" type="button" id="dmCorr">Corregir</button><button class="btn" type="button" id="dmAnuC">Anular</button>' : ''}${m.tipo === 'venta' ? '<button class="btn" type="button" id="dmAnular">Anular esta venta</button>' : ''}${m.reclasif ? '<button class="btn" type="button" id="dmDeshacer">Deshacer</button>' : ''}<button class="btn primary" type="button" data-cerrar>Cerrar</button></div>`, (s) => {
     $('#dmAnular', s)?.addEventListener('click', () => fAnularVenta(m.id));
+    $('#dmCorr', s)?.addEventListener('click', () => fCorregirCompra(m.id)); $('#dmAnuC', s)?.addEventListener('click', () => fAnularCompra(m.id));
     $('#dmDeshacer', s)?.addEventListener('click', () => { S.movs = S.movs.filter(x => x !== m); guardar(); cerrarHoja(); render(); toast('Reclasificación deshecha'); });
     const sel = $('#dmCat', s); if (!sel) return;
     sel.addEventListener('change', () => { $('#dmGuardar', s).disabled = sel.value === m.cat; });
