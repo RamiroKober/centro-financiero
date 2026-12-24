@@ -148,6 +148,18 @@ label.chk{display:flex;gap:8px;align-items:center;flex-direction:row}
 .ent-add>svg,.ent-add>.ic{flex:none;width:22px;height:22px;color:var(--acc-ink,var(--acc))}.ent-add span{min-width:0}.ent-add b{display:block;font-size:14px}.ent-add small{display:block;font-size:12px;color:var(--ink2)}
 .tipos .ti .sig{width:30px;height:30px}
 .sig.logo img,.sig.logo.ancho img{width:86%!important;height:86%!important}.sig.logo.xs img{width:90%!important;height:90%!important}.sig.logo.mon img{width:100%!important;height:100%!important}
+/* 0.4.8 cuotas */
+.cint{margin:-2px 0 12px}
+label.tgl{display:flex!important;flex-direction:row!important;align-items:center;gap:12px;cursor:pointer;margin:0!important;font-weight:400}
+label.tgl input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.tgl-ui{flex:none;width:46px;height:26px;border-radius:99px;background:color-mix(in srgb,var(--ink) 18%,transparent);position:relative;transition:background .2s}
+.tgl-ui::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+label.tgl input:checked+.tgl-ui{background:var(--acc,#5B7CFA)}label.tgl input:checked+.tgl-ui::after{transform:translateX(20px)}
+label.tgl input:focus-visible+.tgl-ui{outline:2px solid var(--acc);outline-offset:2px}
+.tgl-t{min-width:0}.tgl-t b{display:block;font-size:14px;color:var(--ink)}.tgl-t small{display:block;font-size:12px;color:var(--ink2)}
+.cplan{background:var(--card2);border-radius:12px;padding:10px 12px;margin:0 0 12px}.cp-k{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.cp-k span{min-width:0}.cp-k small{display:block;font-size:11.5px;color:var(--ink2)}.cp-k b{display:block;font-size:14.5px;overflow-wrap:anywhere}.cplan>small{display:block;margin-top:6px;font-size:11.5px;line-height:1.35}
+.tgl-t .tgl-on{display:none!important}label.tgl input:checked~.tgl-t .tgl-on{display:block!important}label.tgl input:checked~.tgl-t .tgl-off{display:none!important}
+.cint-d .two{grid-template-columns:minmax(0,.75fr) minmax(0,1.25fr)!important}
 </style>
 <style>
 /* VOICE: app fintech de uso diario: liviana, directa, sin adornos.

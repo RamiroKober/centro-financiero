@@ -574,6 +574,13 @@ function exito(r, metasNuevas = []) {
   render();
 }
 
+// 0.4.8: cuotas de 1 a 36, con o sin interés
+function planCuotas(x) {
+  const imp = num(x.importe) || 0, n = Math.max(1, +x.cuotas || 1), con = n > 1 && !!x.conint, tasa = con ? num(x.tasa) || 0 : 0, tipo = x.tipotasa === 'tna' ? 'tna' : 'recargo';
+  let total = imp;
+  if (con && tasa > 0) { if (tipo === 'recargo') total = imp * (1 + tasa / 100); else { const i = tasa / 100 / 12; total = n * imp * i / (1 - Math.pow(1 + i, -n)); } }
+  total = Math.round(total * 100) / 100; return { imp, n, con, tasa, tipo, total, cuota: Math.round(total / n * 100) / 100, interes: Math.round((total - imp) * 100) / 100 };
+}
 const gMon = (x) => { const t = tarjeta(x.medio); if (t) return x.gmon === 'USD' ? 'USD' : 'ARS'; const c = cuenta(x.medio); return c ? c.moneda : 'ARS'; };
 function fGasto(d) {
   const medio = d.cuenta || 'mp';
@@ -583,14 +590,22 @@ function fGasto(d) {
       <label>Categoría<select name="cat">${S.categorias.map(x => `<option value="${x.id}">${x.corto}</option>`).join('')}</select></label>
       <label>Medio de pago<select name="medio" data-redraw><optgroup label="Cuentas">${optsFin(medio, c => c.moneda === 'ARS' || c.moneda === 'USD')}</optgroup><optgroup label="Tarjetas de crédito">${S.tarjetas.map(t => `<option value="${t.id}" ${medio === t.id ? 'selected' : ''}>${esc(t.nombre + ' ' + t.emisor)}</option>`).join('')}</optgroup></select></label>
       <label class="gmon" ${tarjeta(medio) ? '' : 'hidden'}>Moneda del consumo<select name="gmon" data-redraw><option value="ARS">Pesos</option><option value="USD">Dólares (ej.: Netflix, compras en el exterior)</option></select></label>
-      <label class="cuotas" ${tarjeta(medio) ? '' : 'hidden'}>Cuotas<select name="cuotas">${[1, 3, 6, 12].map(n => `<option>${n}</option>`).join('')}</select></label>
+      <label class="cuotas" ${tarjeta(medio) ? '' : 'hidden'}>Cuotas<select name="cuotas" data-redraw>${Array.from({ length: 36 }, (_, i) => i + 1).map(n => `<option value="${n}">${n === 1 ? '1 pago' : n + ' cuotas'}</option>`).join('')}</select></label>
+      <div class="cint" hidden><label class="tgl"><input type="checkbox" name="conint" data-redraw><span class="tgl-ui" aria-hidden="true"></span><span class="tgl-t"><b>Con interés</b><small class="tgl-off">Apagado: la compra es sin interés</small><small class="tgl-on">Ingresá la tasa y te muestro cuánto pagás</small></span></label></div>
+      <div class="cint-d" hidden><div class="two"><label>Tasa (%)<input name="tasa" inputmode="decimal" placeholder="Ej.: 25"></label><label>Tipo de tasa<select name="tipotasa"><option value="recargo">Recargo total</option><option value="tna">TNA anual</option></select></label></div></div>
+      <div class="cplan" hidden></div>
       <label class="forma" ${cuenta(medio) && cuenta(medio).entidad === 'banco' ? '' : 'hidden'}>Forma de pago<select name="forma"><option>Débito</option><option>Transferencia</option></select></label>${fechaCampo()}`,
-    validar: (x) => { const e = [], imp = num(x.importe); if (!(imp > 0)) e.push({ t: 'Ingresá un importe mayor a cero.' }); const c = cuenta(x.medio); if (c && imp > c.saldo) e.push({ t: 'Supera el saldo de ' + nombreDe(c.id) + '. Podés guardarlo igual.', aviso: true }); return e; },
-    efecto: (x) => { const imp = num(x.importe), t = tarjeta(x.medio), cq = +x.cuotas || 1, mo = gMon(x); const us = mo === 'USD' && S.mep ? ` (≈ ${money(toArs(imp, 'USD'))})` : ''; return t ? `gasto del mes +${money(imp / cq, mo)}${cq > 1 ? ' (1.ª de ' + cq + ' cuotas)' : ''}${us} · deuda de ${esc(t.nombre)} +${money(imp, mo)} · tu dinero disponible no cambia` : `${esc(nombreDe(x.medio))} −${money(imp, mo)} · gasto del mes +${money(imp, mo)}${us}`; },
-    aplicar: (x) => { const imp = num(x.importe), t = tarjeta(x.medio), cq = +x.cuotas || 1, mo = gMon(x), m = { id: nuevoId(), fecha: x.fecha, tipo: 'gasto', desc: x.desc.trim() || cat(x.cat).corto, cat: x.cat, importe: imp, moneda: mo, consumo: t ? imp / cq : imp };
-      if (t) { if (mo === 'USD') t.abiertoUsd = Math.round(((t.abiertoUsd || 0) + imp) * 100) / 100; else t.abierto += imp; m.tarjeta = t.id; if (cq > 1) m.cuotas = cq; } else { cuenta(x.medio).saldo -= imp; m.cuenta = x.medio; if (cuenta(x.medio).entidad === 'banco') m.medio = x.forma; }
+    validar: (x) => { const e = [], imp = num(x.importe); if (!(imp > 0)) e.push({ t: 'Ingresá un importe mayor a cero.' }); if (tarjeta(x.medio) && (+x.cuotas || 1) > 1 && x.conint && !(num(x.tasa) > 0)) e.push({ t: 'Ingresá la tasa de interés, o apagá «Con interés» si es sin interés.' }); const c = cuenta(x.medio); if (c && imp > c.saldo) e.push({ t: 'Supera el saldo de ' + nombreDe(c.id) + '. Podés guardarlo igual.', aviso: true }); return e; },
+    efecto: (x) => { const imp = num(x.importe), t = tarjeta(x.medio), mo = gMon(x), P = planCuotas(x), cq = P.n; const us = mo === 'USD' && S.mep ? ` (≈ ${money(toArs(P.total, 'USD'))})` : ''; return t ? `gasto del mes +${money(P.cuota, mo)}${cq > 1 ? ' (1.ª de ' + cq + ' cuotas' + (P.con ? ', con interés' : ' sin interés') + ')' : ''}${us} · deuda de ${esc(t.nombre)} +${money(P.total, mo)} · tu dinero disponible no cambia` : `${esc(nombreDe(x.medio))} −${money(imp, mo)} · gasto del mes +${money(imp, mo)}${us}`; },
+    aplicar: (x) => { const t = tarjeta(x.medio), P = t ? planCuotas(x) : null, imp = t ? P.total : num(x.importe), cq = t ? P.n : 1, mo = gMon(x), m = { id: nuevoId(), fecha: x.fecha, tipo: 'gasto', desc: x.desc.trim() || cat(x.cat).corto, cat: x.cat, importe: imp, moneda: mo, consumo: t ? Math.round(imp / cq * 100) / 100 : imp };
+      if (t && P.con && P.interes > 0) m.financ = { precio: P.imp, tasa: P.tasa, tipo: P.tipo, monto: P.interes };
+      if (t) { if (mo === 'USD') t.abiertoUsd = Math.round(((t.abiertoUsd || 0) + imp) * 100) / 100; else t.abierto += imp; m.tarjeta = t.id; if (cq > 1) { m.cuotas = cq; m.sinInteres = !m.financ; } } else { cuenta(x.medio).saldo -= imp; m.cuenta = x.medio; if (cuenta(x.medio).entidad === 'banco') m.medio = x.forma; }
       S.movs.push(m); return { id: m.id, titulo: 'Gasto registrado', efecto: `${esc(m.desc)} por ${money(imp, mo)}. ${t ? 'Se sumó a la deuda de la tarjeta; se paga con el resumen.' : 'Se descontó de ' + esc(nombreDe(m.cuenta)) + '.'}` }; } });
-  f._redraw = (x) => { const t = tarjeta(x.medio); $('.cuotas', f).hidden = !t; $('.gmon', f).hidden = !t; $('.forma', f).hidden = !(cuenta(x.medio) && cuenta(x.medio).entidad === 'banco');
+  const plan = () => { const x = Object.fromEntries(new FormData(f)), t = tarjeta(x.medio), P = planCuotas(x), mo = gMon(x), box = $('.cplan', f);
+    $('.cint', f).hidden = !t || P.n < 2; $('.cint-d', f).hidden = !t || P.n < 2 || !P.con; box.hidden = !t || P.n < 2 || !(P.imp > 0);
+    if (!box.hidden) box.innerHTML = `<div class="cp-k"><span><small>${P.n} cuotas de</small><b>${money(P.cuota, mo)}</b></span><span><small>Total a pagar</small><b>${money(P.total, mo)}</b></span><span><small>${P.con ? 'Intereses' : 'Interés'}</small><b class="${P.interes > 0 ? 'neg' : 'pos'}">${P.con ? (P.tasa > 0 ? '+' + money(P.interes, mo) + ' (' + pct(P.interes / P.imp, 1) + ')' : 'Ingresá la tasa') : 'Sin interés'}</b></span></div>${P.con && P.tipo === 'tna' && P.tasa > 0 ? '<small class="muted">Con TNA se calcula como un préstamo en cuotas iguales (sistema francés), sin IVA ni otros cargos.</small>' : ''}`; };
+  f.addEventListener('input', plan); f.addEventListener('change', plan);
+  f._redraw = (x) => { const t = tarjeta(x.medio); $('.cuotas', f).hidden = !t; $('.gmon', f).hidden = !t; plan(); $('.forma', f).hidden = !(cuenta(x.medio) && cuenta(x.medio).entidad === 'banco');
     const mo = gMon(x), i = $('[name=importe]', f); if (i) i.placeholder = mo === 'USD' ? 'US$ 0' : '$ 0'; };
 }
 function fIngreso(d) {
@@ -699,7 +714,7 @@ function detalleMov(id) {
   hoja(cab(esc(m.desc), esc(e.etq)) + `<dl class="dl">${it('Fecha y hora', esc(fdt(m.fecha)))}${it('Importe', money(m.tipo === 'cargo-tarjeta' ? m.otros : m.importe, m.moneda))}
     ${m.recibido != null && (m.tipo === 'cambio' || m.recibido !== m.importe) ? it('Llegó', money(m.recibido, monDest)) : ''}${m.tc ? it('Tipo de cambio implícito', '$ ' + nf2.format(m.tc)) : ''}${m.difCambio ? it('Efecto en el patrimonio', money(m.difCambio, 'ARS', true)) : ''}
     ${m.difCanje ? it('Diferencia registrada', money(m.difCanje, m.moneda, true)) : ''}${m.billetes ? it('Billetes', esc(`${m.billetes.da || '—'} → ${m.billetes.re || '—'}`)) : ''}
-    ${m.consumo || m.otros ? it('Medio de pago', esc(medioDe(m))) : ''}${it(m.destino ? 'Origen → destino' : 'Cuenta o tarjeta', esc(e.medio))}${m.cuotas > 1 ? it('Cuotas', m.cuotas + ' · gasto del mes ' + money(m.consumo)) : ''}${m.cant ? it('Cantidad', nfq.format(m.cant)) : ''}${m.comision ? it('Comisión', money(m.comision, m.moneda)) : ''}
+    ${m.consumo || m.otros ? it('Medio de pago', esc(medioDe(m))) : ''}${it(m.destino ? 'Origen → destino' : 'Cuenta o tarjeta', esc(e.medio))}${m.cuotas > 1 ? it('Cuotas', m.cuotas + ' · gasto del mes ' + money(m.consumo)) : ''}${m.cuotas > 1 ? it('Interés', m.financ ? `${m.financ.tipo === 'tna' ? 'TNA' : 'Recargo'} ${String(m.financ.tasa).replace('.', ',')}% · precio ${money(m.financ.precio, m.moneda)} · intereses ${money(m.financ.monto, m.moneda)}` : 'Sin interés') : ''}${m.cant ? it('Cantidad', nfq.format(m.cant)) : ''}${m.comision ? it('Comisión', money(m.comision, m.moneda)) : ''}
     ${m.realizado != null ? it('Resultado realizado', money(m.realizado, m.moneda, true)) : ''}${m.aporte ? it('Aporte a inversiones', money(m.aporte)) : ''}${m.interes ? it('De eso, interés', money(m.interes)) : ''}</dl>
     ${m.nota ? `<div class="notabox">${IC.nota}<div><small>Comentario</small><p>${esc(m.nota)}</p></div></div>` : ''}
     ${m.cat ? `<div class="catsel"><label>Categoría<select id="dmCat">${S.categorias.map(x => `<option value="${x.id}" ${x.id === m.cat ? 'selected' : ''}>${esc(x.corto)}</option>`).join('')}</select></label><button class="btn sm" type="button" id="dmGuardar" disabled>Cambiar categoría</button></div>` : ''}
