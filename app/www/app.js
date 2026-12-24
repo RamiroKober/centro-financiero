@@ -9,7 +9,7 @@ const SES = 'cfp-sesion', dkey = (e) => 'cfp-v3:' + e.toLowerCase();
 const mem = {}; const ls = { get: (k) => { try { return localStorage.getItem(k); } catch (_) { return mem[k] ?? null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (_) { mem[k] = v; } }, del: (k) => { try { localStorage.removeItem(k); } catch (_) { delete mem[k]; } } };
 let sesion = null; try { sesion = JSON.parse(ls.get(SES)); } catch (_) {}
 let S = null;
-function cargarDatos() { try { const d = JSON.parse(ls.get(dkey(sesion.email))); S = d && d.version === 4 ? d : VACIO_INICIAL(sesion.nombre); S.perfil = S.perfil || { tipo: 'inicial' }; if (S.modo === 'propio') { S.hoy = hoyISO(); if (S.tarjetas && S.movs) migrarCuotas(); if (!S.altaMes) S.altaMes = [S.hoy.slice(0, 7), ...S.movs.map(m => String(m.fecha).slice(0, 7))].sort()[0]; } } catch (_) { S = DEMO_INICIAL(sesion.nombre); } guardar(); }
+function cargarDatos() { try { const d = JSON.parse(ls.get(dkey(sesion.email))); S = d && d.version === 4 ? d : VACIO_INICIAL(sesion.nombre); S.perfil = S.perfil || { tipo: 'inicial' }; if (S.modo === 'propio') { S.hoy = hoyISO(); if (S.tarjetas && S.movs) migrarCuotas(); if (S.dolar && !S.mepFixV) { S.mepOk = null; const d = S.dolar.v && S.dolar.v[refDolar()]; if (d && d.compra > 0 && d.venta / d.compra - 1 > 0.03) { S.mep = d.compra; S.mepOk = null; } S.dolar.ts = 0; S.mepFixV = 1; } if (!S.altaMes) S.altaMes = [S.hoy.slice(0, 7), ...S.movs.map(m => String(m.fecha).slice(0, 7))].sort()[0]; } } catch (_) { S = DEMO_INICIAL(sesion.nombre); } guardar(); }
 const UI = { oculto: false, accAbiertas: false, filtro: { tipo: '', cuenta: '', ent: '', q: '', mes: '', orden: 'fd' }, gx: { mes: '' }, mon: 'ARS', per: '6M', gFiltro: '', opPlat: '', medioSel: '', notifAbierta: false };
 function guardar() { if (sesion && S) ls.set(dkey(sesion.email), JSON.stringify(S)); }
 const nf0 = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 });
@@ -320,7 +320,7 @@ function efectoMov(m) {
   const T = { gasto: [cat(m.cat).ic, 'g', 'Gasto · ' + cat(m.cat).corto, -1], ingreso: ['ingreso', 'f', 'Ingreso · ' + (m.sub || ''), 1],
     transferencia: ['transferir', 'n', m.aporte ? 'Aporte a inversiones' : m.retiro ? 'Retiro de inversiones' : TSUB[m.subtipo] || 'Transferencia propia', 0], cambio: ['transferir', 'n', TSUB[m.subtipo] || 'Cambio de moneda', 0],
     compra: ['invertir', 'v', 'Compra', 0], venta: ['invertir', 'v', 'Venta o rescate', 0], 'prestamo-dado': ['prestamo', 'n', 'Préstamo otorgado', 0], 'prestamo-recibido': ['prestamo', 'n', 'Préstamo recibido', 0],
-    cobro: ['prestamo', 'f', 'Cobro de préstamo', 0], 'pago-prestamo': ['prestamo', 'n', 'Pago de préstamo', 0], 'pago-tarjeta': ['tarjeta', 'n', 'Pago de tarjeta', 0], 'cargo-tarjeta': ['tarjeta', 'g', 'Otros egresos · cargos de tarjeta', -1] }[m.tipo] || ['movimientos', 'n', m.tipo, 0];
+    cobro: ['prestamo', 'f', 'Cobro de préstamo', 0], 'pago-prestamo': ['prestamo', 'n', 'Pago de préstamo', 0], 'pago-tarjeta': ['tarjeta', 'n', 'Pago de tarjeta', 0], 'cargo-tarjeta': ['tarjeta', 'g', 'Otros egresos · cargos de tarjeta', -1], ajuste: ['nota', 'n', m.signoAj > 0 ? 'Ajuste de saldo (+)' : 'Ajuste de saldo (−)', 0] }[m.tipo] || ['movimientos', 'n', m.tipo, 0];
   const medio = m.tarjeta ? nombreDe(m.tarjeta) : m.destino ? nombreDe(m.cuenta) + ' → ' + nombreDe(m.destino) : m.cuenta ? nombreDe(m.cuenta) + (m.medio ? ' · ' + m.medio : '') : '';
   return { ico: IC[T[0]] || IC.movimientos, cls: T[1], etq: T[2], signo: T[3], medio };
 }
@@ -395,13 +395,14 @@ function vEntidad(v, id) {
   const cs = e.cuentas.map(cuenta), ids = new Set(e.cuentas);
   const ms = S.movs.filter(m => ids.has(m.cuenta) || ids.has(m.destino)).sort((a, b) => b.fecha.localeCompare(a.fecha));
   v.innerHTML = `<section class="hero fin sm"><div class="hero-top"><span>${entBadge(e, 'xs')} ${esc(e.tipo)}</span></div><div class="hero-amt">${cs.map(x => money(x.saldo, x.moneda)).join(' <small>+</small> ')}</div></section>
-  ${card(`<h2>${cs.length > 1 ? 'Cuentas' : 'Cuenta'}</h2><div class="list">${cs.map(x => `<div class="row">${monedaIco(x.moneda)}<span class="rt"><b>${esc(x.nombre)}</b><small>${esc(x.detalle)}</small></span><span class="rv"><b>${money(x.saldo, x.moneda)}</b>${x.moneda !== 'ARS' ? `<small>≈ ${money(toArs(x.saldo, x.moneda))}</small>` : ''}</span><button class="btn sm" type="button" data-acc="transferencia" data-cuenta="${x.id}">Transferir</button></div>`).join('')}</div>`)}
+  ${card(`<h2>${cs.length > 1 ? 'Cuentas' : 'Cuenta'}</h2><div class="list">${cs.map(x => `<div class="row cta-row">${monedaIco(x.moneda)}<span class="rt"><b>${esc(x.nombre)}</b><small>${esc(x.detalle)}</small></span><span class="rv"><b>${money(x.saldo, x.moneda)}</b>${x.moneda !== 'ARS' ? `<small>≈ ${money(toArs(x.saldo, x.moneda))}</small>` : ''}</span><span class="cta-b"><button class="btn sm" type="button" data-valor="${x.id}">Valor</button><button class="btn sm" type="button" data-acc="transferencia" data-cuenta="${x.id}">Transferir</button></span></div>`).join('')}</div>`)}
   ${cs.filter(x => x.moneda === 'ARS').map(x => { const c0 = cuenta(x.id); if (c0.rinde) { const g = ganadoMes(c0), t = RINDE_TNA[c0.rinde.fondo];
       return card(`<div class="ch"><h2>Rendimiento</h2><button type="button" class="link" data-rinde="${x.id}">Ajustes</button></div><div class="rd-k"><div><small>Tasa estimada</small><b>${t ? pct(t.tna, 1) + ' TNA' : '—'}</b></div><div><small>Ganado este mes</small><b class="pos">${plata2(g)}</b></div></div><p class="muted small" style="margin:8px 0 0">Sigue la cuotaparte de ${esc(c0.rinde.fondo)} (al ${fFecha(c0.rinde.fecha)}). Cada vez que se publica una nueva, Neto suma lo que rindió tu saldo y lo registra como ingreso «Rendimiento». La tasa es la del último día publicado: cambia a diario y no está garantizada.</p>`); }
     return FONDO_BILLETERA[logoKey(e.nombre)] || /billetera/i.test(e.tipo || '') ? `<button type="button" class="nstrip rc-strip" data-rinde="${x.id}">${IC.info}<span>¿El saldo de ${esc(e.nombre)} rinde en un fondo money market? Activá el rendimiento diario.</span><b class="iolgo">Activar</b></button>` : ''; }).join('')}
   <div class="quick"><button class="chipb" type="button" data-acc="gasto" data-cuenta="${cs[0].id}">${IC.gasto}Gasto</button><button class="chipb" type="button" data-acc="ingreso" data-cuenta="${cs[0].id}">${IC.ingreso}Ingreso</button></div>
   ${card(`<div class="ch"><h2>Movimientos</h2><span class="muted small">${ms.length}</span></div><div class="list">${ms.slice(0, 3).map(movFila).join('') || '<p class="muted">Sin movimientos.</p>'}</div>${ms.length ? verTodos('movimientos?ent=' + e.id) : ''}`)}`;
   $$('[data-rinde]', v).forEach(b => b.addEventListener('click', () => fRindeCuenta(b.dataset.rinde)));
+  $$('[data-valor]', v).forEach(b => b.addEventListener('click', () => fCorregirSaldo(b.dataset.valor)));
 }
 function vTarjetas(v) {
   v.innerHTML = `<div class="quick"><button class="chipb" type="button" data-acc="pagotarjeta">${IC.tarjeta}Pagar tarjeta</button><button class="chipb" type="button" data-acc="nuevatarjeta">${IC.plus}Agregar tarjeta</button></div>
@@ -630,6 +631,19 @@ function pintarPlan(f, esTarjeta, mo) {
 // compra con tarjeta: ¿ya está dentro de un resumen cargado?
 const compraCerrada = (m) => { const t = tarjeta(m.tarjeta); return !!(t && t.resumen && t.resumen.cierre && String(m.fecha).slice(0, 10) <= t.resumen.cierre); };
 function ajustarDeudaCompra(m, delta) { const t = tarjeta(m.tarjeta); if (!t || compraCerrada(m) || !delta) return; if (m.moneda === 'USD') t.abiertoUsd = Math.round(((t.abiertoUsd || 0) + delta) * 100) / 100; else t.abierto = Math.round((t.abierto + delta) * 100) / 100; }
+function fCorregirSaldo(cid) {
+  const c = cuenta(cid); if (!c) return; const mo = c.moneda;
+  form({ titulo: 'Corregir el valor', sub: nombreDe(cid), fin: (r) => { toast(r.titulo); render(); },
+    campos: `<div class="cfg-why">${IC.info}<span>Poné lo que figura hoy en ${esc(nombreDe(cid))}. La diferencia queda registrada como <b>ajuste de saldo</b>: no cuenta como ingreso ni como gasto.</span></div>
+      <p class="muted small" style="margin:0 0 8px">Ahora en Neto: <b>${money(c.saldo, mo)}</b></p>
+      <label class="big">Valor real hoy${mo !== 'ARS' ? ' (' + mo + ')' : ''}<input name="v" inputmode="decimal" value="${String(c.saldo).replace('.', ',')}" required></label>
+      <label>Nota (opcional)<input name="nota" placeholder="Ej.: no encontraba de dónde salía la diferencia"></label>`,
+    validar: (x) => { const v = num(x.v); return v >= 0 && x.v.trim() !== '' ? [] : [{ t: 'Ingresá el valor real (puede ser 0).' }]; },
+    efecto: (x) => { const d = Math.round((num(x.v) - c.saldo) * 100) / 100; return Math.abs(d) < 0.005 ? 'El valor no cambia.' : `${esc(nombreDe(cid))}: ${money(c.saldo, mo)} → <b>${money(num(x.v), mo)}</b> (${d > 0 ? '+' : '−'}${money(Math.abs(d), mo)}) · no es ingreso ni gasto`; },
+    aplicar: (x) => { const v = Math.round(num(x.v) * 100) / 100, d = Math.round((v - c.saldo) * 100) / 100; if (Math.abs(d) < 0.005) return { id: null, titulo: 'Sin cambios' };
+      S.movs.push({ id: nuevoId(), fecha: ahora(), tipo: 'ajuste', desc: 'Ajuste de saldo', importe: Math.abs(d), signoAj: d > 0 ? 1 : -1, antes: c.saldo, moneda: mo, cuenta: cid, nota: (x.nota || '').trim() || undefined });
+      c.saldo = v; return { id: null, titulo: 'Valor corregido' }; } });
+}
 function fAgregarTarjeta(tid) {
   const t = tarjeta(tid) || S.tarjetas[0]; if (!t) return;
   const ops = [['nueva', IC.gasto, 'Compra nueva', 'Un pago o en cuotas, hecha hoy o hace poco'], ['previa', IC.tarjeta, 'Compra en cuotas que ya venías pagando', 'Decís en cuántas cuotas fue y cuántas pagaste: Neto arma las que faltan'], ['sub', IC.reloj, 'Suscripción o débito mensual', 'Netflix, Spotify, Claude, gimnasio… se suma sola a cada resumen']];
@@ -1107,7 +1121,7 @@ function vAjustes(v) {
   ${card(`<h2>Datos</h2><dl class="dl"><dt>Almacenamiento</dt><dd>Este navegador (simulado)</dd><dt>Previsto</dt><dd>Base en la nube por usuario</dd><dt>Movimientos</dt><dd>${S.movs.length}</dd><dt>Meses con historial</dt><dd>${new Set(S.movs.map(m => m.fecha.slice(0, 7))).size}</dd></dl>
     <div class="actions left"><button class="btn sm" type="button" id="bReset">${IC.reset} Borrar todos mis datos</button><button class="btn sm" type="button" id="bSalir">Cerrar sesión</button></div>`)}`;
   $$('[data-pref]', v).forEach(el => el.addEventListener('change', () => { const [k, f] = el.dataset.pref.split('.'); P[k][f] = el.type === 'checkbox' ? el.checked : +el.value; guardar(); render(); }));
-  $('#selRef', v)?.addEventListener('change', (e) => { S.prefs.dolarRef = e.target.value; const r = S.dolar && S.dolar.v[e.target.value]; if (r && r.venta) S.mep = r.venta; guardar(); toast('Dólar de referencia: ' + e.target.selectedOptions[0].text); });
+  $('#selRef', v)?.addEventListener('change', (e) => { S.prefs.dolarRef = e.target.value; S.mepOk = null; elegirMep(); guardar(); toast('Dólar de referencia: ' + e.target.selectedOptions[0].text); });
   $$('input[name=aviso]', v).forEach(el => el.addEventListener('change', () => { S.prefs.aviso = el.value; guardar(); toast(el.value === 'A' ? 'Avisos como franja' : 'Avisos dentro del recuadro principal'); }));
   $('#bReset').addEventListener('click', () => hoja(cab('Borrar todos mis datos') + '<p>Se borra todo lo que cargaste en este celular y la app vuelve a empezar vacía. No se puede deshacer.</p><div class="actions"><button class="btn" type="button" data-cerrar>Cancelar</button><button class="btn primary" type="button" id="bR">Borrar todo</button></div>', (sh) => $('#bR', sh).addEventListener('click', () => { S = VACIO_INICIAL(S.usuario); guardar(); cerrarHoja(); location.hash = 'inicio'; render(); })));
   $$('[data-tema]', v).forEach(b => b.addEventListener('click', () => { aplicarTema(b.dataset.tema); render(); }));
@@ -2489,6 +2503,18 @@ const hace = (ts) => { const m = Math.round((Date.now() - ts) / 60000); return m
 /* ---------- dólar del día: DolarApi (sin cuenta) ---------- */
 const CASAS = [['oficial', 'Oficial'], ['bolsa', 'MEP'], ['contadoconliqui', 'CCL'], ['blue', 'Blue']];
 const refDolar = () => (S.prefs && S.prefs.dolarRef) || 'bolsa';
+/* 0.5.2: el dólar de referencia se valida. Orden: MEP calculado con IOL (AL30/AL30D) si es de las últimas 36 h;
+   si no, DolarApi solo si compra y venta están cerca (≤ 3%) y no salta más de 8% contra el último dato bueno; si no, el último dato bueno. */
+function elegirMep() {
+  const k = refDolar(), d = S.dolar && S.dolar.v && S.dolar.v[k], prev = S.mepOk && S.mepOk.v;
+  if (k === 'bolsa' && S.mepIol && Date.now() - S.mepIol.ts < 36 * 3600e3) { S.mep = S.mepIol.v; S.mepFuente = { n: 'IOL (AL30 / AL30D)', h: S.mepIol.hora, ok: true }; S.mepOk = { v: S.mep, ts: Date.now() }; return; }
+  if (d && d.venta > 0) {
+    const brecha = d.compra > 0 ? d.venta / d.compra - 1 : 0, salto = prev ? Math.abs(d.venta / prev - 1) : 0;
+    if (brecha <= 0.03 && (!prev || salto <= 0.08 || (S.mepOk && Date.now() - S.mepOk.ts > 5 * 864e5))) { S.mep = d.venta; S.mepFuente = { n: 'DolarApi', h: S.dolar.hora, ok: true }; S.mepOk = { v: d.venta, ts: Date.now() }; return; }
+    S.mepFuente = { n: 'último dato confiable', h: S.dolar.hora, ok: false, motivo: brecha > 0.03 ? `DolarApi informó compra ${money(d.compra)} y venta ${money(d.venta)}: una diferencia de ${pct(brecha, 0)} que no es real` : `DolarApi informó ${money(d.venta)}, un salto de ${pct(salto, 0)} contra el último dato` };
+    if (prev) S.mep = prev; else if (d.compra > 0) S.mep = d.compra;
+  }
+}
 async function actualizarDolar(forzar) {
   if (!S) return; const d = S.dolar;
   if (!forzar && d && !d.error && Date.now() - d.ts < 3 * 3600e3) return;
@@ -2496,7 +2522,8 @@ async function actualizarDolar(forzar) {
     const x = await http('https://dolarapi.com/v1/dolares'); if (!x.ok || !Array.isArray(x.j)) throw new Error('sin datos');
     const v = {}; x.j.forEach(z => { if (z && z.casa) v[z.casa] = { compra: z.compra, venta: z.venta, f: z.fechaActualizacion }; });
     S.dolar = { v, ts: Date.now(), hora: ahoraTxt(), error: false };
-    const r = v[refDolar()]; if (r && r.venta) S.mep = r.venta;
+    elegirMep();
+    if (S.mepFuente && !S.mepFuente.ok && !S.mepOk) await mepHistorico();
     mktDesdeDolar();
   } catch (_) { if (S.dolar) S.dolar.error = true; }
   guardar(); render();
@@ -2505,9 +2532,10 @@ const dolarCard = () => {
   const d = S.dolar, k0 = refDolar(), n0 = (CASAS.find(z => z[0] === k0) || [, 'MEP'])[1];
   if (!d) return card(`<div class="dolc"><b>Dólar hoy</b><span class="dol-st">Buscando cotizaciones…</span></div>`, 'dol-card');
   const r = d.v[k0] || {};
-  return card(`<details class="dolc" ${UI.dolAb ? 'open' : ''}><summary>${monedaIco('USD')}<span class="dolc-t"><b>Dólar hoy</b><small>${d.error ? 'sin conexión · ' + esc(d.hora) : esc(d.hora) + ' · DolarApi'}</small></span><span class="dolc-v"><small>${n0}</small><b>${r.venta ? money(r.venta) : '—'}</b></span><span class="chev">${IC.flecha}</span></summary>
-    <div class="dol">${CASAS.map(([k, n]) => { const z = d.v[k]; return z ? `<div class="${k0 === k ? 'ref' : ''}"><small>${n}</small><b>${money(z.venta)}</b><span>${z.compra ? 'compra ' + money(z.compra) : 'venta'}</span></div>` : ''; }).join('')}</div>
-    <p class="muted small" style="margin:8px 0 0">Tus dólares se pasan a pesos con el ${n0}. Lo cambiás en Ajustes.</p></details>`, 'dol-card');
+  return card(`<details class="dolc" ${UI.dolAb ? 'open' : ''}><summary>${monedaIco('USD')}<span class="dolc-t"><b>Dólar hoy</b><small>${d.error ? 'sin conexión · ' + esc(d.hora) : esc(d.hora) + ' · DolarApi'}</small></span><span class="dolc-v"><small>${n0}${S.mepFuente && !S.mepFuente.ok ? ' ⚠' : ''}</small><b>${k0 === 'bolsa' || S.mepFuente ? money(S.mep || r.venta || 0) : r.venta ? money(r.venta) : '—'}</b></span><span class="chev">${IC.flecha}</span></summary>
+    <div class="dol">${CASAS.map(([k, n]) => { const z = d.v[k]; if (!z) return ''; const malo = k === k0 && S.mepFuente && !S.mepFuente.ok; return `<div class="${k0 === k ? 'ref' : ''}"><small>${n}${malo ? ' · usado' : ''}</small><b>${money(malo ? S.mep : z.venta)}</b><span>${malo ? 'DolarApi: ' + money(z.venta) + ' (descartado)' : z.compra ? 'compra ' + money(z.compra) : 'venta'}</span></div>`; }).join('')}</div>
+    <p class="muted small" style="margin:8px 0 0">Tus dólares se pasan a pesos con <b>${money(S.mep || 0)}</b> (${n0} · ${esc(S.mepFuente ? S.mepFuente.n : 'DolarApi')}${S.mepFuente && S.mepFuente.h ? ' · ' + esc(S.mepFuente.h) : ''}). ${k0 === 'bolsa' ? 'Si actualizás con IOL, se calcula con tus cotizaciones de AL30 y AL30D.' : ''} Lo cambiás en Ajustes.</p>
+    ${S.mepFuente && !S.mepFuente.ok ? `<div class="nstrip w fv-strip" style="margin-top:8px">${IC.info}<span>${esc(S.mepFuente.motivo || 'Dato descartado')}. Se usa el último valor confiable (${money(S.mep || 0)}).</span></div>` : ''}</details>`, 'dol-card');
 };
 
 /* ---------- fondos comunes: cuotaparte diaria (ArgentinaDatos, sin cuenta) ---------- */
@@ -2695,7 +2723,7 @@ async function iolSincronizar() {
   for (const z of S.posiciones.filter(y => y.plat !== p.id && ['CEDEAR', 'Acción', 'Bono', 'ON'].includes(y.clase))) {
     try { const q = await iolGet(`/api/v2/bCBA/Titulos/${encodeURIComponent(z.ticker)}/Cotizacion`); if (q && Number(q.ultimoPrecio) > 0) { z.precio = Number(q.ultimoPrecio) * (z.clase === 'Bono' || z.clase === 'ON' ? 0.01 : 1); z.precioFuente = 'IOL'; z.precioHora = h; } } catch (_) {}
   }
-  await iolCotizarTicker(); await radarCotizar();
+  await iolCotizarTicker(); await radarCotizar(); await iolMep(h);
   S.iolTs = Date.now(); S.iolHora = h; guardar();
 }
 function fActualizarIOL(primera) {
@@ -2800,6 +2828,22 @@ async function actualizarCripto(forzar) {
     if (!x.ok || !x.j) throw 0; TK.filter(t => t.cg).forEach(t => { const z = x.j[t.cg]; if (z && z.usd) setMkt(t.k, z.usd, z.usd_24h_change, (z.last_updated_at || 0) * 1000 || Date.now(), 'CoinGecko', 'USD'); });
     S.cgTs = Date.now(); guardar(); if (/inversiones/.test(location.hash)) pintarTicker();
   } catch (_) {}
+}
+// respaldo: último cierre sano de ArgentinaDatos (historial diario del dólar bolsa / CCL / blue / oficial)
+async function mepHistorico() {
+  try { const x = await http('https://api.argentinadatos.com/v1/cotizaciones/dolares/' + refDolar()); if (!x.ok || !Array.isArray(x.j)) return;
+    for (let i = x.j.length - 1; i >= Math.max(0, x.j.length - 10); i--) { const z = x.j[i]; if (z && z.venta > 0 && z.compra > 0 && z.venta / z.compra - 1 <= 0.03) {
+      S.mep = z.venta; S.mepOk = { v: z.venta, ts: Date.parse(z.fecha) || Date.now() }; S.mepFuente = Object.assign({}, S.mepFuente, { n: 'cierre del ' + fd(z.fecha) + ' (ArgentinaDatos)' }); return; } }
+  } catch (_) {}
+}
+// MEP implícito con tus cotizaciones de IOL: bono en pesos / mismo bono en dólares (AL30 y, si no, GD30)
+async function iolMep(h) {
+  for (const [a, b] of [['AL30', 'AL30D'], ['GD30', 'GD30D']]) {
+    try { const qa = await iolGet(`/api/v2/bCBA/Titulos/${a}/Cotizacion`), qb = await iolGet(`/api/v2/bCBA/Titulos/${b}/Cotizacion`);
+      const pa = Number(qa && qa.ultimoPrecio), pb = Number(qb && qb.ultimoPrecio); if (!(pa > 0 && pb > 0)) continue; const v = Math.round(pa / pb * 100) / 100;
+      const ref = S.mepOk && S.mepOk.v; if (ref && Math.abs(v / ref - 1) > 0.25) continue; // descarta precios sin operar
+      S.mepIol = { v, ts: Date.now(), hora: h, bono: a }; elegirMep(); return; } catch (_) {}
+  }
 }
 async function iolCotizarTicker() {
   for (const t of TK.filter(y => y.iol && tkSel().includes(y.k))) {
