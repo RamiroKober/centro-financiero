@@ -103,7 +103,7 @@ function statsMes(mes) {
   }
   const consumo = Object.values(porCat).reduce((s, v) => s + v, 0);
   const gastos = ms.filter(m => m.consumo || m.otros).sort((a, b) => b.fecha.localeCompare(a.fecha));
-  return { mes, conDetalle: true, ingresos, consumo, otros, porCat, aportes, gastos };
+  return { mes, conDetalle: true, ingresos, consumo, otros, porCat, aportes, gastos, corr: (S.corrDisp && S.corrDisp[mes]) || 0 };
 }
 function calc() {
   const liquido = finCuentas().reduce((s, c) => s + toArs(c.saldo, c.moneda), 0);
@@ -122,7 +122,7 @@ function calc() {
   const aPagarTarj = S.tarjetas.reduce((s, t) => s + resumenTarjeta(t).aPagarTot, 0), aPagarPrest = S.prestamos.filter(p => p.sentido === 'recibido' && p.saldo > 0 && dias(p.vence) <= 31).reduce((s, p) => s + toArs(p.saldo, p.moneda), 0);
   const mes = S.hoy.slice(0, 7), sm = statsMes(mes);
   const costoInv = invPlat.reduce((s, p) => s + p.costo, 0), valPos = invPlat.reduce((s, p) => s + p.val, 0);
-  return (calc._ult = { liquido, invertido, creditos, deudas, deudaTarj, deudaPrest, aPagar: aPagarTarj + aPagarPrest, aPagarTarj, neto: liquido + invertido + creditos - deudas, mes, sm, egresos: sm.consumo + sm.otros, disponible: sm.ingresos - sm.consumo - sm.otros,
+  return (calc._ult = { liquido, invertido, creditos, deudas, deudaTarj, deudaPrest, aPagar: aPagarTarj + aPagarPrest, aPagarTarj, neto: liquido + invertido + creditos - deudas, mes, sm, egresos: sm.consumo + sm.otros, disponible: sm.ingresos - sm.consumo - sm.otros + (sm.corr || 0),
     invPlat, costoInv, valPos, resInv: valPos - costoInv, aportadoTotal: invPlat.reduce((s, p) => s + p.aportado, 0), aporteMes: invPlat.reduce((s, p) => s + p.aporteMes, 0) });
 }
 function avanceMeta(m) {
@@ -1454,12 +1454,24 @@ function vDisponible(v, c) {
   const s = c.sm, ing = S.movs.filter(m => m.fecha.startsWith(c.mes) && ((m.tipo === 'ingreso' && m.sub !== 'Reintegro') || m.ingresoFin)).sort((a, b) => b.fecha.localeCompare(a.fecha));
   const ms = [...new Set(S.movs.map(m => m.fecha.slice(0, 7)))].filter(m => m <= c.mes).sort().slice(-6).reverse();
   v.innerHTML = `<section class="hero fin sm"><div class="hero-top"><span>Disponible de ${mesLargo(c.mes)}</span>${ojo()}</div><div class="hero-amt">${money(c.disponible)}</div><div class="hero-var">Lo que te queda del mes: ingresos menos egresos</div></section>
-  ${card(`<h2>Cómo se calcula</h2><span class="stack" role="img" aria-label="Reparto de los ingresos del mes">${[[s.consumo, '#C9733A', 'Consumos'], [s.otros, '#E3A574', 'Otros egresos'], [Math.max(0, c.disponible), '#1F8A5B', 'Disponible']].map(([x, col, k]) => x > 0 ? `<i style="flex:${x};background:${col}" title="${k}"></i>` : '').join('')}</span>
-    <div class="sum"><span>Ingresos del mes</span><b>${money(s.ingresos)}</b><a href="#analisis-gastos">− Consumos</a><b>${money(s.consumo)}</b><span>− Otros egresos</span><b>${money(s.otros)}</b><span>= Disponible</span><b class="big2">${money(c.disponible)}</b></div>
+  ${card(`<div class="ch"><h2>Cómo se calcula</h2><button type="button" class="btn xs" id="bEdDisp">Editar</button></div><span class="stack" role="img" aria-label="Reparto de los ingresos del mes">${[[s.consumo, '#C9733A', 'Consumos'], [s.otros, '#E3A574', 'Otros egresos'], [Math.max(0, c.disponible), '#1F8A5B', 'Disponible']].map(([x, col, k]) => x > 0 ? `<i style="flex:${x};background:${col}" title="${k}"></i>` : '').join('')}</span>
+    <div class="sum"><span>Ingresos del mes</span><b>${money(s.ingresos)}</b><a href="#analisis-gastos">− Consumos</a><b>${money(s.consumo)}</b><span>− Otros egresos</span><b>${money(s.otros)}</b>${s.corr ? `<span>${s.corr > 0 ? '+' : '−'} Corrección manual</span><b>${money(Math.abs(s.corr))}</b>` : ''}<span>= Disponible</span><b class="big2">${money(c.disponible)}</b></div>
     <p class="small muted" style="margin-bottom:0">Los consumos con tarjeta cuentan el mes en que comprás (sólo la cuota del mes). Las transferencias propias, los aportes a inversiones y los pagos de resúmenes no restan.</p>`)}
   ${card(`<h2>Ingresos de ${mesLargo(c.mes)}</h2><div class="list">${ing.map(movFila).join('') || '<p class="muted">Sin ingresos registrados.</p>'}</div>`)}
-  ${card(`<h2>Últimos meses</h2><div class="dtw"><table class="tbl num"><thead><tr><th scope="col">Mes</th><th scope="col" class="r">Ingresos</th><th scope="col" class="r">Egresos</th><th scope="col" class="r">Disponible</th></tr></thead><tbody>${ms.map(m => { const x = statsMes(m), dd = x.ingresos - x.consumo - x.otros; return `<tr data-href="${m === c.mes ? 'analisis-gastos' : 'mes-' + m}" tabindex="0"><td>${mesLargo(m)} ${m.slice(0, 4)}</td><td class="r">${money(x.ingresos)}</td><td class="r">${money(x.consumo + x.otros)}</td><td class="r ${dd >= 0 ? 'pos' : 'neg'}">${money(dd)}</td></tr>`; }).join('')}</tbody></table></div>`)}
+  ${card(`<h2>Últimos meses</h2><div class="dtw"><table class="tbl num"><thead><tr><th scope="col">Mes</th><th scope="col" class="r">Ingresos</th><th scope="col" class="r">Egresos</th><th scope="col" class="r">Disponible</th></tr></thead><tbody>${ms.map(m => { const x = statsMes(m), dd = x.ingresos - x.consumo - x.otros + (x.corr || 0); return `<tr data-href="${m === c.mes ? 'analisis-gastos' : 'mes-' + m}" tabindex="0"><td>${mesLargo(m)} ${m.slice(0, 4)}</td><td class="r">${money(x.ingresos)}</td><td class="r">${money(x.consumo + x.otros)}</td><td class="r ${dd >= 0 ? 'pos' : 'neg'}">${money(dd)}</td></tr>`; }).join('')}</tbody></table></div>`)}
   ${card(`<h2>Qué no es</h2><p class="small muted" style="margin-bottom:0">No es el dinero que tenés en tus cuentas: eso es tu <a href="#liquido">dinero disponible (${money(c.liquido)})</a>. Este número mide cuánto te sobró en el mes. Las metas que usan “Disponible del mes” toman este valor.</p>`)}`;
+  const be = v.querySelector('#bEdDisp'); if (be) be.addEventListener('click', () => fEditarDisponible(c.mes));
+}
+function fEditarDisponible(mes) {
+  const s = statsMes(mes) || { ingresos: 0, consumo: 0, otros: 0, corr: 0 }, base = s.ingresos - s.consumo - s.otros, act = base + (s.corr || 0);
+  form({ titulo: 'Editar el disponible', sub: mesLargo(mes) + ' ' + mes.slice(0, 4), fin: (r) => { toast(r.titulo); render(); },
+    campos: `<div class="cfg-why">${IC.info}<span>Poné cuánto te queda de ${mesLargo(mes)}. Solo cambia este número del análisis: <b>no toca el saldo de tus cuentas</b> ni borra movimientos. Los gastos que cargues después lo siguen bajando.</span></div>
+      <p class="muted small" style="margin:0 0 8px">Calculado con tus movimientos: <b>${money(base)}</b></p>
+      <label class="big">Disponible real<input name="v" inputmode="decimal" value="${String(Math.round(act * 100) / 100).replace('.', ',')}" required></label>`,
+    validar: (x) => x.v.trim() !== '' && !isNaN(num(x.v)) ? [] : [{ t: 'Ingresá el disponible (puede ser 0).' }],
+    efecto: (x) => { const v = num(x.v); return Math.abs(v - act) < 0.005 ? 'El disponible no cambia.' : `Disponible de ${mesLargo(mes)}: ${money(act)} → <b>${money(v)}</b> · tus cuentas no cambian`; },
+    aplicar: (x) => { const d = Math.round((num(x.v) - base) * 100) / 100; S.corrDisp = S.corrDisp || {};
+      if (Math.abs(d) < 0.005) delete S.corrDisp[mes]; else S.corrDisp[mes] = d; return { id: null, titulo: 'Disponible actualizado' }; } });
 }
 function vLiquido(v, c) {
   const cs = finCuentas().map(x => ({ x, ars: toArs(x.saldo, x.moneda) })).sort((a, b) => b.ars - a.ars), tot = c.liquido || 1;
