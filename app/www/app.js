@@ -631,6 +631,27 @@ function pintarPlan(f, esTarjeta, mo) {
 // compra con tarjeta: ¿ya está dentro de un resumen cargado?
 const compraCerrada = (m) => { const t = tarjeta(m.tarjeta); return !!(t && t.resumen && t.resumen.cierre && String(m.fecha).slice(0, 10) <= t.resumen.cierre); };
 function ajustarDeudaCompra(m, delta) { const t = tarjeta(m.tarjeta); if (!t || compraCerrada(m) || !delta) return; if (m.moneda === 'USD') t.abiertoUsd = Math.round(((t.abiertoUsd || 0) + delta) * 100) / 100; else t.abierto = Math.round((t.abierto + delta) * 100) / 100; }
+// 0.5.3: anular o cambiar de fecha ingresos, gastos con cuenta y ajustes
+const anulable = (m) => !m.virtual && !m.reclasif && !m.rend && !!m.cuenta && !m.destino && ((m.tipo === 'ingreso') || (m.tipo === 'gasto' && !m.tarjeta) || m.tipo === 'ajuste');
+const efectoSaldo = (m) => m.tipo === 'ingreso' ? m.importe : m.tipo === 'gasto' ? -m.importe : m.tipo === 'ajuste' ? (m.signoAj || 1) * m.importe : 0;
+function fAnularMov(id) {
+  const m = S.movs.find(x => x.id === id); if (!m || !anulable(m)) return; const c = cuenta(m.cuenta), d = efectoSaldo(m), mo = m.moneda;
+  const tipoTxt = m.tipo === 'ingreso' ? 'el ingreso' : m.tipo === 'gasto' ? 'el gasto' : 'el ajuste';
+  form({ titulo: 'Anular ' + tipoTxt, sub: esc(m.desc) + ' · ' + money(m.importe, mo) + ' · ' + fdt(m.fecha), fin: (r) => { toast(r.titulo); render(); },
+    campos: `<div class="cfg-why">${IC.info}<span>Se borra ${tipoTxt} y se deshace su efecto: ${esc(nombreDe(m.cuenta))} ${d >= 0 ? 'baja' : 'sube'} ${money(Math.abs(d), mo)}. ${m.tipo !== 'ajuste' ? `Sale del análisis de ${esc(mesLargo(m.fecha.slice(0, 7)))}.` : ''} No se puede deshacer.</span></div>
+      ${m.tipo === 'ingreso' ? `<p class="muted small" style="margin:0 0 8px">Si la plata está en tu cuenta y solo querés que cuente para otro mes, mejor usá <b>Cambiar fecha</b>.</p>` : ''}`,
+    validar: () => [], efecto: () => `${esc(nombreDe(m.cuenta))}: ${money(c.saldo, mo)} → <b>${money(c.saldo - d, mo)}</b> · ${esc(m.desc)} se elimina`,
+    aplicar: () => { c.saldo = Math.round((c.saldo - d) * 100) / 100; S.movs = S.movs.filter(x => x !== m); return { id: null, titulo: (m.tipo === 'ingreso' ? 'Ingreso' : m.tipo === 'gasto' ? 'Gasto' : 'Ajuste') + ' anulado' }; } });
+}
+function fFechaMov(id) {
+  const m = S.movs.find(x => x.id === id); if (!m) return;
+  form({ titulo: 'Cambiar fecha', sub: esc(m.desc) + ' · ' + money(m.importe, m.moneda), fin: (r) => { toast(r.titulo); render(); },
+    campos: `<div class="cfg-why">${IC.info}<span>El saldo de la cuenta no cambia: solo cambia en qué mes cuenta para el análisis.</span></div>
+      <label>Fecha<input type="datetime-local" name="fecha" value="${esc(String(m.fecha).slice(0, 16))}" required></label>`,
+    validar: (x) => x.fecha ? [] : [{ t: 'Elegí una fecha.' }],
+    efecto: (x) => x.fecha ? `${esc(m.desc)} pasa de ${esc(mesLargo(m.fecha.slice(0, 7)))} a <b>${esc(mesLargo(x.fecha.slice(0, 7)) + " " + x.fecha.slice(0, 4))}</b> · tu dinero no cambia` : '',
+    aplicar: (x) => { m.fecha = x.fecha; return { id: m.id, titulo: 'Fecha cambiada' }; } });
+}
 function fCorregirSaldo(cid) {
   const c = cuenta(cid); if (!c) return; const mo = c.moneda;
   form({ titulo: 'Corregir el valor', sub: nombreDe(cid), fin: (r) => { toast(r.titulo); render(); },
@@ -859,7 +880,8 @@ function detalleMov(id) {
     ${m.tipo === 'venta' ? `<div class="cfg-why">${IC.info}<span>¿La cargaste por error? <b>Anular</b> borra esta venta y saca del disponible de ${esc(plat(m.plat)?.nombre || 'la plataforma')} la plata que había sumado.</span></div>` : ''}
     ${m.reclasif ? `<div class="cfg-why">${IC.info}<span>Reclasificación de capital inicial: cuenta como ingreso del mes pero no movió plata. Deshacerla solo la saca de los ingresos.</span></div>` : ''}
     ${m.tipo === 'gasto' && m.tarjeta ? `<div class="cfg-why">${IC.info}<span>¿Te equivocaste en las cuotas, el interés o el precio? Podés <b>corregir</b> la compra o <b>anularla</b>.</span></div>` : ''}
-    <div class="actions">${m.tipo === 'gasto' && m.tarjeta ? '<button class="btn" type="button" id="dmCorr">Corregir</button><button class="btn" type="button" id="dmAnuC">Anular</button>' : ''}${m.tipo === 'venta' ? '<button class="btn" type="button" id="dmAnular">Anular esta venta</button>' : ''}${m.reclasif ? '<button class="btn" type="button" id="dmDeshacer">Deshacer</button>' : ''}<button class="btn primary" type="button" data-cerrar>Cerrar</button></div>`, (s) => {
+    <div class="actions">${m.tipo === 'gasto' && m.tarjeta ? '<button class="btn" type="button" id="dmCorr">Corregir</button><button class="btn" type="button" id="dmAnuC">Anular</button>' : ''}${m.tipo === 'venta' ? '<button class="btn" type="button" id="dmAnular">Anular esta venta</button>' : ''}${m.reclasif ? '<button class="btn" type="button" id="dmDeshacer">Deshacer</button>' : ''}${anulable(m) ? '<button class="btn" type="button" id="dmFecha">Cambiar fecha</button><button class="btn" type="button" id="dmAnuM">Anular</button>' : ''}<button class="btn primary" type="button" data-cerrar>Cerrar</button></div>`, (s) => {
+    $('#dmAnuM', s)?.addEventListener('click', () => fAnularMov(m.id)); $('#dmFecha', s)?.addEventListener('click', () => fFechaMov(m.id));
     $('#dmAnular', s)?.addEventListener('click', () => fAnularVenta(m.id));
     $('#dmCorr', s)?.addEventListener('click', () => fCorregirCompra(m.id)); $('#dmAnuC', s)?.addEventListener('click', () => fAnularCompra(m.id));
     $('#dmDeshacer', s)?.addEventListener('click', () => { S.movs = S.movs.filter(x => x !== m); guardar(); cerrarHoja(); render(); toast('Reclasificación deshecha'); });
